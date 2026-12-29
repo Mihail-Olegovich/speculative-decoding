@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ru" data-design="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/cuda.svg">
+<link rel="preload" href="../assets/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>Глава 5. DFlash · Спекулятивный декодинг · CUDA out of memory</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/visual-chapter.css">
+  <link rel="stylesheet" href="../assets/book6.css?v=9">
+  <link rel="stylesheet" href="../assets/dflash.css?v=27">
+  <link rel="stylesheet" href="../assets/theme.css?v=27">
+  <link rel="stylesheet" href="../assets/book-layout.css?v=28">
+  <script type="module" src="../assets/reader.js?v=47"></script>
+  <script type="module" src="../assets/dflash.js?v=27"></script>
+<link rel="stylesheet" href="../assets/design.css"><link rel="stylesheet" href="../assets/paper.css"><script src="../assets/mode.js?v=47"></script><script type="module" src="../assets/edition.js?v=47"></script><link rel="stylesheet" href="../assets/reading.css?v=48"></head>
+<body>
+<header class="topbar">
+  <button class="menu-toggle" type="button" aria-label="Оглавление" aria-expanded="false" aria-controls="book-navigation" title="Оглавление"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/></svg></button>
+  <a class="wordmark" href="../" aria-label="CUDA out of memory — начало книги"><img src="../assets/cuda.svg" alt="" width="42" height="35"><span>CUDA out of memory</span></a>
+</header>
+<a class="skip-link" href="#main">К содержанию</a>
+<aside class="sidebar" id="book-navigation">
+
+  <nav class="page-nav" aria-label="Главы книги">
+    <a href="../">Основная идея</a>
+    <a href="../eagle/">EAGLE-1</a>
+    <a href="../eagle-2/">EAGLE-2</a>
+    <a href="../eagle-3/">EAGLE-3</a>
+    <a href="../dflash/" aria-current="page">DFlash</a>
+    <a href="../dflash-2/">DFlash‑2</a>
+    <a href="../dspark/">DSpark</a>
+    <a href="../lookup/">N‑gram и Suffix</a>
+    <a href="../practice/">Практические советы по обучению draft моделей</a>
+  </nav>
+  <nav class="toc" aria-label="На этой странице">
+    <a href="#parallel">Сколько стоит черновой блок</a>
+    <a href="#design">Как каждый слой черновика видит префикс</a>
+    <a href="#training">Как строится маска внимания при обучении</a>
+    <a href="#loss">Почему первая маска получает больший вес</a>
+    <a href="#sources">Источники</a>
+  </nav>
+</aside>
+<div class="page-shell">
+
+<main id="main">
+<header class="chapter-hero">
+  <h1>Глава 5. DFlash</h1>
+  <p class="hero-lead">В EAGLE-3 черновику нужен собственный выход, чтобы сделать следующий шаг. DFlash получает от основной модели один известный токен, ставит за ним несколько масок и за один проход предлагает токен для каждой из них.</p>
+</header>
+<section class="book-section" id="parallel">
+  <h2>Сколько стоит черновой блок</h2>
+  <p>Допустим, после известного «for» нужно предложить три токена. Авторегрессионный черновик сначала выбирает «speculative», добавляет его на вход и только тогда может предложить «decoding». Для третьего кандидата нужен ещё один проход. Каждый дополнительный слой черновика придётся вычислить трижды.</p>
+  <p>Вход DFlash в этом примере — <code>for [M] [M] [M]</code>. Все четыре позиции проходят через первый слой, затем вместе через второй и так до LM head. За один проход (<i lang="en">denoising step</i>) модель получает три распределения по словарю — по одному на каждую маску. В блоке длины 16 таким же способом предсказываются 15 новых токенов.</p>
+  <div class="math-example"><div class="equation relations"><math display="block"><semantics><mrow><msub><mi>T</mi><mrow><mi mathvariant="normal">A</mi><mi mathvariant="normal">R</mi></mrow></msub><mo>=</mo><mi>n</mi><mtext> </mtext><msub><mi>t</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">p</mi></mrow></msub></mrow><annotation encoding="application/x-tex">T_{\mathrm{AR}}=n\,t_{\mathrm{step}}</annotation></semantics></math>
+<math display="block"><semantics><mrow><msub><mi>T</mi><mrow><mi mathvariant="normal">D</mi><mi mathvariant="normal">F</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">h</mi></mrow></msub><mo>=</mo><msub><mi>t</mi><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">k</mi></mrow></msub><mo stretchy="false">(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">T_{\mathrm{DFlash}}=t_{\mathrm{block}}(n+1)</annotation></semantics></math></div>
+    <p>Здесь <math class="symbol"><mi>n</mi></math> — число новых кандидатов. Если один последовательный шаг занимает 1 мс, три кандидата обойдутся в 3 мс. У DFlash нужно измерить время одного прохода по четырём позициям. Например, при 1,5 мс черновик в этом цикле затратит вдвое меньше времени.</p></div>
+  <p>Умеренное увеличение блока позволяет загрузить свободные вычислительные мощности GPU, поэтому задержка может расти медленнее объёма работы. Часть этого выигрыша можно потратить на глубину черновика. В замере авторов пятислойный DFlash с блоком 16 строил черновик быстрее однослойного EAGLE-3 с бюджетом 8. <a class="cite" href="https://arxiv.org/html/2602.06036v2#S3.SS2" target="_blank" rel="noopener noreferrer">§ 3.2 и рисунок 3</a></p>
+</section>
+<section class="book-section" id="design">
+  <h2>Как каждый слой черновика видит префикс</h2>
+  <p>На рисунке авторов основная модель прочитала «Diffusion is good» и выбрала «for». У черновика есть два источника информации. Для первых трёх позиций уже вычислены скрытые состояния основной модели. Для четвёртой известен выбранный токен «for». Он и становится якорем блока.</p>
+  <figure class="df-figure" id="design-demo">
+    <figcaption>Путь от префикса до трёх кандидатов</figcaption>
+    <div class="df-controls" aria-label="Этап инференса" role="group" hidden></div>
+    <div class="df-pan" tabindex="0" aria-label="Схема архитектуры DFlash">
+      <div class="df-design">
+        <svg class="df-map" viewBox="0 0 950 398" role="img" aria-labelledby="df-map-title df-map-description">
+          <title id="df-map-title">Архитектура DFlash</title>
+          <desc id="df-map-description">Основная модель кодирует Diffusion is good и выбирает for. Контекст из её скрытых состояний поступает в K и V каждого слоя черновика. Отдельно якорь и три маски проходят через эмбеддинги, слои черновика и LM head.</desc>
+          <defs>
+            <marker id="df-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4 0 8Z" class="df-tip"/></marker>
+            <marker id="df-tip-context" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4 0 8Z" class="df-tip-context"/></marker>
+          </defs>
+          <rect x="14" y="15" width="207" height="180" rx="9" class="df-stage"/>
+          <rect x="14" y="210" width="207" height="169" rx="9" class="df-stage"/>
+          <rect x="256" y="79" width="286" height="300" rx="9" class="df-stage"/>
+          <rect x="570" y="79" width="169" height="300" rx="9" class="df-stage"/>
+          <rect x="765" y="79" width="170" height="300" rx="9" class="df-stage"/>
+
+          <g class="df-route df-route-context">
+            <path d="M201 161H236V47H655"/>
+            <path d="M399 47V123" marker-end="url(#df-tip-context)"/>
+            <path d="M655 47V123" marker-end="url(#df-tip-context)"/>
+            <path d="M399 166V222" marker-end="url(#df-tip-context)"/>
+            <path d="M655 166H718V205H704" marker-end="url(#df-tip-context)"/>
+            <path d="M718 205V303H704" marker-end="url(#df-tip-context)"/>
+          </g>
+          <g class="df-route">
+            <path d="M117 88V107" marker-end="url(#df-tip)"/>
+            <path d="M117 137V146" marker-end="url(#df-tip-context)" class="df-route-context"/>
+            <path d="M37 122H25V252H37" marker-end="url(#df-tip)"/>
+            <path d="M117 296V319" marker-end="url(#df-tip)"/>
+            <path d="M202 336H235V245H279" marker-end="url(#df-tip)"/>
+            <path d="M399 264V305" marker-end="url(#df-tip)"/>
+            <path d="M519 327H556V205H595" marker-end="url(#df-tip)"/>
+            <path d="M650 223V285" marker-end="url(#df-tip)"/>
+            <path d="M703 303H753V150H785" marker-end="url(#df-tip)"/>
+            <path d="M850 171V188H925V318"/>
+            <path d="M925 230H916" marker-end="url(#df-tip)"/>
+            <path d="M925 274H916" marker-end="url(#df-tip)"/>
+            <path d="M925 318H916" marker-end="url(#df-tip)"/>
+          </g>
+
+          <text x="34" y="40" class="df-stage-label">Основная модель</text>
+          <rect x="33" y="53" width="169" height="35" rx="5" class="df-op"/>
+          <text x="117" y="72" class="df-centered df-token-text">Diffusion is good</text>
+          <rect x="37" y="108" width="160" height="29" rx="5" class="df-op"/>
+          <text x="117" y="123" class="df-centered">Target</text>
+          <rect x="34" y="146" width="167" height="30" rx="5" class="df-context-block"/>
+          <rect x="45" y="156" width="10" height="10" rx="1" class="df-feature-chip"/>
+          <rect x="60" y="156" width="10" height="10" rx="1" class="df-feature-chip"/>
+          <rect x="75" y="156" width="10" height="10" rx="1" class="df-feature-chip"/>
+          <text x="94" y="161" class="df-context-text">Признаки</text>
+          <text x="273" y="31" class="df-context-text">Контекст основной модели</text>
+
+          <text x="34" y="235" class="df-stage-label">Вход черновика</text>
+          <rect x="38" y="248" width="46" height="43" rx="5" class="df-anchor-block"/>
+          <text x="61" y="270" class="df-centered df-token-text">for</text>
+          <rect x="93" y="248" width="30" height="43" rx="5" class="df-mask-block"/>
+          <rect x="129" y="248" width="30" height="43" rx="5" class="df-mask-block"/>
+          <rect x="165" y="248" width="30" height="43" rx="5" class="df-mask-block"/>
+          <text x="108" y="270" class="df-centered df-token-text">M</text>
+          <text x="144" y="270" class="df-centered df-token-text">M</text>
+          <text x="180" y="270" class="df-centered df-token-text">M</text>
+          <rect x="32" y="320" width="170" height="33" rx="5" class="df-op"/>
+          <text x="117" y="337" class="df-centered">Эмбеддинги</text>
+
+          <text x="279" y="102" class="df-stage-label">Первый слой черновика</text>
+          <rect x="279" y="125" width="240" height="41" rx="5" class="df-context-block"/>
+          <text x="399" y="147" class="df-centered df-context-text">KV-кэш · K и V префикса</text>
+          <text x="279" y="209" class="df-muted-text">Q, K и V блока</text>
+          <rect x="279" y="224" width="240" height="40" rx="5" class="df-op"/>
+          <text x="399" y="245" class="df-centered">Двустороннее внимание</text>
+          <rect x="279" y="307" width="240" height="40" rx="5" class="df-op"/>
+          <text x="399" y="328" class="df-centered">MLP</text>
+
+          <text x="591" y="102" class="df-stage-label">Следующие слои</text>
+          <rect x="589" y="125" width="131" height="41" rx="5" class="df-context-block"/>
+          <text x="655" y="147" class="df-centered df-context-text">K и V префикса</text>
+          <rect x="595" y="188" width="108" height="35" rx="5" class="df-op"/>
+          <text x="649" y="206" class="df-centered">Слой 2</text>
+          <text x="670" y="255" class="df-centered df-muted-text">⋮</text>
+          <rect x="595" y="286" width="108" height="34" rx="5" class="df-op"/>
+          <text x="649" y="303" class="df-centered">Слой N</text>
+
+          <text x="789" y="102" class="df-stage-label">Выход черновика</text>
+          <rect x="785" y="129" width="130" height="42" rx="5" class="df-op"/>
+          <text x="850" y="151" class="df-centered">LM head</text>
+          <rect x="785" y="213" width="130" height="33" rx="5" class="df-mask-block"/>
+          <text x="850" y="230" class="df-centered df-token-text">speculative</text>
+          <rect x="785" y="257" width="130" height="33" rx="5" class="df-mask-block"/>
+          <text x="850" y="274" class="df-centered df-token-text">decoding</text>
+          <rect x="785" y="301" width="130" height="33" rx="5" class="df-mask-block"/>
+          <text x="850" y="318" class="df-centered df-token-text">⟨eos⟩</text>
+          <rect id="design-focus" x="14" y="15" width="207" height="180" rx="9"/>
+        </svg>
+      </div>
+    </div>
+    <div class="df-caption" aria-live="polite"><h3>Признаки префикса</h3><p>Каждый голубой квадрат представляет одну позицию префикса после объединения пяти слоёв основной модели.</p></div>
+    <small class="df-credit">Jian Chen, Yesheng Liang, Zhijian Liu. Адаптация рисунка 2. <a href="https://arxiv.org/html/2602.06036v2#S3.F2" target="_blank" rel="noopener noreferrer">DFlash</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></small>
+  </figure>
+  <p>Для каждой позиции префикса авторы берут пять скрытых состояний из слоёв, равномерно выбранных от второго до третьего с конца. Например, для «good» берут пять векторов именно этой позиции. Конкатенация соединяет их по признакам. Обучаемая проекция уменьшает ширину вектора, затем применяется RMSNorm.</p>
+  <div class="math-example"><div class="equation relations">
+      <math display="block"><semantics><mrow><msub><mi>H</mi><mi>j</mi></msub><mo>=</mo><mo stretchy="false">[</mo><msubsup><mi>h</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></msubsup><mo separator="true">;</mo><mo>…</mo><mo separator="true">;</mo><msubsup><mi>h</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mn>5</mn><mo stretchy="false">)</mo></mrow></msubsup><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">H_j=[h_j^{(1)};\ldots;h_j^{(5)}]</annotation></semantics></math>
+      <math display="block"><semantics><mrow><msub><mi>c</mi><mi>j</mi></msub><mo>=</mo><mi mathvariant="normal">RMSNorm</mi><mo stretchy="false">(</mo><msub><mi>W</mi><mi>c</mi></msub><msub><mi>H</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">c_j=\operatorname{RMSNorm}(W_c H_j)</annotation></semantics></math>
+    </div>
+    <p>Индекс <math class="symbol"><mi>j</mi></math> задаёт позицию токена, верхние индексы нумеруют пять выбранных слоёв. Обозначим их объединённый вектор через <math class="symbol"><msub><mi>H</mi><mi>j</mi></msub></math>. Если ширина модели и черновика равна 2048, то у «good» перед проекцией 10 240 признаков, а после неё — 2048. Из трёх токенов префикса получаются три таких вектора. Они общие для всех слоёв черновика.</p></div>
+  <p>У каждого слоя черновика свои проекции для ключей и значений. Через них слой переводит контекстные векторы в свой KV-кэш. Запросы (Q) приходят от позиций текущего блока. В нашем примере у каждой из четырёх позиций есть семь доступных ключей — три из префикса и четыре внутри блока. Поэтому даже в последнем слое запрос на месте второй маски может напрямую обратиться к «good». <a class="cite" href="https://arxiv.org/html/2602.06036v2#A1.SS3" target="_blank" rel="noopener noreferrer">Проекции Q, K и V, приложение A.3</a></p>
+  <p id="verification">В EAGLE-3 черновик строит дерево возможных продолжений. В DFlash он выбирает по одному токену для каждой маски. Вместе эти токены образуют одну последовательность — в нашем примере это «speculative», «decoding» и конец последовательности. Основная модель проверяет только эту последовательность за один проход с каузальным вниманием (<i lang="en">causal attention</i>). Если при жадном декодировании первое слово совпало, а на второй позиции основная модель выбрала другое, в ответ переходят «speculative» и токен основной модели. С него начинается следующий блок.</p>
+</section>
+<section class="book-section" id="training">
+  <h2>Как строится маска внимания при обучении</h2>
+  <p>Для обучения берут промпт и готовый ответ. Замороженная основная модель обрабатывает весь текст с каузальным вниманием, поэтому скрытое состояние каждой позиции содержит только предшествующий контекст и сам токен. В офлайн-режиме эти состояния заранее сохраняют на диск. В онлайн-режиме их вычисляют во время обучения черновика. <a class="cite" href="https://arxiv.org/html/2602.06036v2#A1.SS1" target="_blank" rel="noopener noreferrer">Подготовка признаков, приложение A.1</a></p>
+  <p>Из ответа случайно выбирают несколько якорей. Каждый открывает свой блок. На входе остаётся токен якоря, следующие позиции заменяются масками. Если якорь — «отражает», а продолжение — «свет от Солнца», черновик получает «отражает [M] [M] [M]».</p>
+  <figure class="df-figure" id="mask-demo">
+    <figcaption>Три якоря в одном обучающем примере</figcaption>
+    <p class="df-intro">Промпт «Почему видна полная Луна?» занимает четыре позиции p₁–p₄. В ответе «Она отражает свет от Солнца» якорями служат r₁ «Она», r₂ «отражает» и r₃ «свет». После каждого якоря стоят три маски m₁–m₃. Для примера считаем каждое слово одним токеном, а завершающую точку — отдельным токеном.</p>
+    <div id="mask-interactive" hidden>
+      <p class="df-key"><span class="ctx">Контекст учителя</span> <span class="anchor">Якорь</span> <span class="mask">Маска</span> <span class="closed">Закрыто</span></p>
+      <p class="df-hint">Выберите ячейку или укажите запрос слева и ключ сверху.</p>
+      <div class="df-pan" tabindex="0" aria-label="Матрица внимания на обучении"><table class="df-table" aria-label="Строки — запросы блока, столбцы — ключи контекста и блоков"></table></div>
+      <div class="df-caption" aria-live="polite"><h3></h3><p></p></div>
+    </div>
+    <small class="df-credit">Интерактивная версия по рис. 4 из статьи Jian Chen, Yesheng Liang, Zhijian Liu. Обозначения переведены, добавлен пример. <a href="https://arxiv.org/html/2602.06036v2#S4.F4" target="_blank" rel="noopener noreferrer">Оригинал</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></small>
+  </figure>
+  <p>Слева получается «лестница». Для первого якоря доступны признаки четырёх токенов промпта. Для второго добавляется первый токен ответа, для третьего — ещё один. Признак учителя на позиции самого якоря закрыт. На инференсе основная модель только что выбрала этот токен и ещё не обработала его. Справа каждый блок образует заполненный квадрат. Маски внутри него обмениваются состояниями в обе стороны, а другие блоки закрыты. Так несколько якорей можно обучать за один проход. <a class="cite" href="https://arxiv.org/html/2602.06036v2#S4.SS2" target="_blank" rel="noopener noreferrer">Обучение DFlash, § 4.2</a></p>
+</section>
+<section class="book-section" id="loss">
+  <h2>Почему первая маска получает больший вес</h2>
+  <p>Для каждой маски известен правильный токен из ответа. Ошибку считают с помощью <i>cross-entropy</i>. Якорь известен до запуска черновика и в лосс не входит. Таблица эмбеддингов и LM head общие с основной моделью, и при обучении черновика их веса заморожены.</p>
+  <p>Если основная модель отклонила первого кандидата, весь черновой блок приходится отбросить. Если первый отказ произошёл на третьей позиции, первые два токена уже можно сохранить. Авторы отражают эту разницу в лоссе. Множитель для каждой позиции экспоненциально убывает с расстоянием от якоря.</p>
+  <div class="math-example"><div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>w</mi><mi>k</mi></msub><mo>=</mo><mi>exp</mi><mo>⁡</mo><mtext> ⁣</mtext><mrow><mo fence="true">(</mo><mo>−</mo><mfrac><mrow><mi>k</mi><mo>−</mo><mn>1</mn></mrow><mi>γ</mi></mfrac><mo fence="true">)</mo></mrow></mrow><annotation encoding="application/x-tex">w_k=\exp\!\left(-\frac{k-1}{\gamma}\right)</annotation></semantics></math></span></div>
+    <p>Здесь <math class="symbol"><mi>k</mi></math> — номер предсказываемого токена, начиная с единицы, а <math class="symbol"><mi>γ</mi></math> задаёт скорость убывания. Для блока длины 16 авторы используют <math class="symbol"><mi>γ</mi></math> = 7. Первая маска получает вес 1, вторая — около 0,87, восьмая — около 0,37. При одинаковой ошибке вклад восьмой позиции в лосс примерно в 2,7 раза меньше вклада первой. <a class="cite" href="https://arxiv.org/html/2602.06036v2#S4.E4" target="_blank" rel="noopener noreferrer">Формула 4</a></p></div>
+</section>
+<section class="book-section sources" id="sources"><h2>Источники</h2>
+  <ol>
+    <li><a href="https://arxiv.org/html/2602.06036v2" target="_blank" rel="noopener noreferrer"><strong>DFlash: Block Diffusion for Flash Speculative Decoding</strong><span>Jian Chen, Yesheng Liang, Zhijian Liu · arXiv, версия 2</span></a></li>
+    <li><a href="https://github.com/z-lab/dflash" target="_blank" rel="noopener noreferrer"><strong>z-lab/dflash</strong><span>Реализация авторов</span></a></li>
+    <li><a href="https://huggingface.co/collections/z-lab/dflash" target="_blank" rel="noopener noreferrer"><strong>Чекпоинты DFlash</strong><span>Коллекция Z Lab на Hugging Face</span></a></li>
+  </ol>
+</section>
+<footer class="chapter-footer"><a class="prev" href="../eagle-3/"><span>Предыдущая глава</span>EAGLE-3</a><a class="next" href="../dflash-2/"><span>Следующая глава</span>DFlash-2</a></footer>
+</main></div></body></html>

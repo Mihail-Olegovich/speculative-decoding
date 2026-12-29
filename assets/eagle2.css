@@ -1,0 +1,28 @@
+#main .book-section > p, .draft-example p, .math-example p {font-size:1rem}
+.draft-example {max-width:850px}
+.context-choice {display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.context-choice select {font:inherit;color:inherit;padding:6px;border:1px solid #bdccd1;border-radius:5px;background:white;max-width:100%}
+.step-select {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:22px}
+.step-select button {background:white;border:1px solid #b9cbd2;border-radius:5px;padding:7px 11px;font:inherit;color:#35546a;cursor:pointer}
+.step-select button[aria-pressed=true] {background:#2a5369;color:white;border-color:#2a5369}
+.level-labels {display:grid;grid-template-columns:repeat(3,1fr);text-align:center;border-bottom:1px solid #dce5e8;padding-bottom:8px;color:#536b78;font-size:.875rem}
+.path-map {position:relative;height:270px;background:linear-gradient(to right,transparent 33.2%,#edf1f3 33.3%,transparent 33.5%,transparent 66.5%,#edf1f3 66.6%,transparent 66.8%)}
+.path-map svg,.path-nodes {position:absolute;inset:0;width:100%;height:100%}
+.path-map line {stroke:#91a7b1;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.path-map line.selected {stroke:#517d93;stroke-width:2}
+.path-map line.dropped {stroke:#cbd4d9;stroke-dasharray:4 4}
+.path-token {position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:90px;padding:6px 10px;border:1px solid #b8cbd2;border-radius:5px;color:#244355;background:#f3f7f8;font-size:.95rem;line-height:1.4}
+.path-token span {font-size:.84rem;font-variant-numeric:tabular-nums}
+.path-token.expand {background:#fbefd7;border-color:#a88048;color:#58411e}
+.path-token.selected {background:#dcecf2;border-color:#668b9e}
+.path-token.dropped {background:white;color:#657580;border-style:dashed}
+.draft-example #tree-reading {border-top:1px solid #dce5e8;padding-top:10px;line-height:1.6;margin:0;min-height:4.25em}
+@media(max-width:650px) {
+ .draft-example {padding:12px}
+ .path-token {flex-direction:column;gap:0;min-width:0;width:27%;padding:2px 1px}
+ .path-map {height:305px}
+ .step-select button {flex:1 1 44%;font-size:.875rem}
+ .context-choice {align-items:flex-start;flex-direction:column;gap:4px}
+}
+
+.draft-example .score-key {min-height:0;font-size:.875rem;margin:0 0 12px;color:#536b78}

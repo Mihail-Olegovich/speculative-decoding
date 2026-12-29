@@ -1,0 +1,166 @@
+/* Reading mode. On wide screens the outline takes its own column. */
+@media(min-width:1240px) {
+  :root { --rail:clamp(264px,20.5vw,314px); --gutter:clamp(42px,4vw,70px) }
+  html[data-design=paper]:not(.nav-collapsed) .sidebar:has(.page-nav) {
+    display:block;position:fixed;inset:var(--bar) auto 0 0;width:var(--rail);
+    padding:18px 17px 30px;background:var(--page);border-color:var(--line);
+  }
+  html[data-design=paper]:not(.nav-collapsed) .page-shell{margin-left:var(--rail)}
+  html[data-design=paper] .sidebar .page-nav{gap:2px}
+  html[data-design=paper] .sidebar .page-nav a{padding:9px 13px;font-size:.925rem}
+  html[data-design=paper] .sidebar .toc{gap:5px;margin-top:18px;padding-top:18px}
+  html[data-design=paper] .sidebar .toc a{font-size:.865rem;padding-block:5px}
+  html[data-design=paper] .sidebar .toc a[aria-current]{color:var(--ink);border-left:2px solid currentColor}
+  html[data-design=paper] .topbar .menu-toggle{background:none}
+  html[data-design=paper] .topbar .menu-toggle:hover{background:var(--calm)}
+  html[data-design=paper] body:has(.lesson.is-expanded) .sidebar{visibility:hidden}
+}
+@media(min-width:1240px) and (max-height:820px) {
+  html[data-design=paper] .sidebar .page-nav a{padding-block:7px}
+}
+html {scroll-behavior:auto}
+/* Chapters 2–9 follow the same reading column as the body. */
+[data-design=paper] #main .chapter-hero:not(:has(.book-title)){
+  display:block;max-width:700px;margin-inline:auto;text-align:left;
+  padding:clamp(32px,4vw,62px) 0 0;border:0
+}
+[data-design=paper] #main .chapter-hero:not(:has(.book-title)) h1{
+  margin:0 0 16px;max-width:none;line-height:1.13;
+  font-size:clamp(2rem,3.35vw,2.85rem);letter-spacing:-.05em;text-wrap:balance
+}
+[data-design=paper] #main .chapter-hero:not(:has(.book-title)) .hero-lead{
+  max-width:none;font-size:1.1rem!important;line-height:1.62!important;
+  letter-spacing:-.012em;text-wrap:pretty
+}
+[data-design=paper] #main .chapter-hero:not(:has(.book-title)) + .book-section{
+  padding-top:clamp(32px,3.5vw,52px)
+}
+@media(max-width:850px) {
+  [data-design=paper] #main .chapter-hero:not(:has(.book-title)) .hero-lead{font-size:1.02rem!important}
+  [data-design=paper] #main .chapter-hero:not(:has(.book-title)) h1{font-size:clamp(1.9rem,6.6vw,2.45rem)}
+}
+
+/* The first result is the Return target. */
+#finder .hits a{padding:12px 14px;display:grid;gap:4px;font-weight:520;line-height:1.4}
+#finder .hits a small{margin:0;font-weight:450}
+#finder .hits a span{color:var(--reading-text);font-size:.89rem;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
+#finder .hits a:focus-visible,#finder:has(input:focus) .hits a:first-child{background:var(--calm)}
+#finder mark{background:#ffdf91;color:#30220b;border-radius:3px}
+[data-tone=dark] #finder mark{background:#68502c;color:#fff4d8}
+@media(max-width:680px){
+  #finder{margin-top:5dvh}
+  #finder .hits{max-height:65dvh}
+}
+
+/* Each expression is a complete MathML tree with its own TeX annotation. */
+#main .equation{font-size:1.22rem;line-height:1.55;padding:16px 0;max-width:100%}
+#main .equation:is(.relations,.continuation){
+  display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:1em 1.65em
+}
+#main .equation.continuation{gap:.65em .18em}
+#main .equation:is(.relations,.continuation) math{flex:0 0 auto;margin:0}
+#main math{font-family:math,"STIX Two Math","Cambria Math",serif}
+#main .equation :is(msub,msup,msubsup,munder,mover)>:not(:first-child):not(mo){font-size:max(.77em,.82rem)}
+#main p math.symbol,#main label math{font-size:1.08em}
+@media(max-width:680px){
+  #main .equation{font-size:1.16rem;padding:13px 0}
+  #main .equation.relations{flex-direction:column;gap:1.05em}
+  #main .equation.continuation{flex-direction:column}
+  #main .math-example{padding-inline:13px}
+  #main p math{font-size:1.04em}
+}
+#main .cache-fields label{align-content:end;grid-template-rows:1fr auto}
+#main .cache-fields label span{align-self:end;line-height:1.35}
+#main .cache-fields label math{font-size:1.2em;color:var(--ink)}
+#main .cache-output .cache-total{display:flex;align-items:baseline;gap:7px;color:var(--ink);font-size:1.5rem}
+#main .cache-output output{color:var(--ink);font-variant-numeric:tabular-nums}
+#main .cache-detail{font:450 .96rem/1.6 var(--sans);font-variant-numeric:tabular-nums}
+#main .cache-fields select{padding-inline-end:30px}
+#main .cache-fields input{font-variant-numeric:tabular-nums;appearance:textfield}
+#main .cache-fields input::-webkit-inner-spin-button{appearance:none}
+
+/* Keep headers in the accessibility tree. Each small-screen row stays attached
+   to its own heading, even when the calculator changes its values. */
+@media(max-width:720px){
+  #main :is(.practice-table,.ds-pan.table-frame) table{min-width:0;width:100%;display:block}
+  #main :is(.practice-table,.ds-pan.table-frame) thead{
+    position:absolute;width:1px;height:1px;overflow:hidden;padding:0;clip-path:inset(50%);white-space:nowrap
+  }
+  #main :is(.practice-table,.ds-pan.table-frame) :is(tbody,tr){display:block;width:100%}
+  #main :is(.practice-table,.ds-pan.table-frame) tbody tr+tr{border-top:1px solid var(--line)}
+  #main :is(.practice-table,.ds-pan.table-frame) tbody tr :is(th,td){
+    display:block;border:0;text-align:left;width:100%;padding:12px 15px;
+    white-space:normal;line-height:1.5;font-size:.96rem;overflow-wrap:anywhere
+  }
+  #main :is(.practice-table,.ds-pan.table-frame) tbody th:first-child{
+    width:100%;font-weight:620;background:var(--calm);color:var(--ink);
+    border-bottom:1px solid var(--line);padding-block:11px
+  }
+  #main :is(.modes,.ds-compare) td::before{
+    content:attr(data-label);display:block;font:600 .91rem/1.4 var(--sans);
+    color:var(--ink);margin-bottom:4px
+  }
+  #main :is(.modes,.ds-compare) td+td{padding-top:3px}
+  #main :is(.cost-scroll,.ds-pan.table-frame:has(.ds-budget,.ds-logits)) tbody tr td{
+    display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+    padding-block:5px;font-size:.94rem;text-align:right;font-variant-numeric:tabular-nums
+  }
+  #main :is(.cost-scroll,.ds-budget,.ds-logits) tbody td::before{
+    content:attr(data-label);font-size:.87rem;font-weight:450;color:var(--reading-text);text-align:left
+  }
+  #main :is(.cost-scroll,.ds-pan.table-frame:has(.ds-budget,.ds-logits)) tbody tr td:nth-child(2){padding-top:11px}
+  #main :is(.cost-scroll,.ds-pan.table-frame:has(.ds-budget,.ds-logits)) tbody tr td:last-child{padding-bottom:13px}
+  #main .ds-pan.table-frame tbody :is(.ds-winner,.ds-stopped) th:first-child{background:transparent;color:inherit}
+  #main .cache-estimate{padding:15px 12px}
+  #main .cache-fields label :is(input,select){font-size:1rem}
+  #main .cache-fields label{font-size:.9rem}
+  #main .cache-fields label:last-child{grid-column:span 2}
+  #main .cache-fields label:first-child{grid-column:span 2}
+  #main .cache-output .cache-detail{font-size:.9rem}
+}
+
+/* A single standard-width plot keeps the seventh position in view. */
+#recall-demo .d2-chart{width:100%;min-width:0}
+#recall-demo .d2-switches{justify-content:center}
+#recall-demo .d2-switches button{min-width:38px;min-height:38px;padding:4px;line-height:1}
+#recall-demo .d2-chart.compact text{font-size:25px}
+#recall-demo .d2-chart.compact polyline{stroke-width:3.6}
+#recall-demo .d2-chart text.at-position{font-weight:700;fill:var(--ink)}
+#recall-demo .d2-guide{stroke:var(--ink);opacity:.65}
+@media(max-width:620px){
+  #recall-demo .d2-switches{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:6px 10px 16px}
+  #recall-demo .d2-switches button{width:100%;min-width:0}
+  #recall-demo .d2-series{display:grid;justify-content:stretch;gap:7px;margin:10px 16px 18px}
+  #recall-demo .d2-series li b{margin-left:auto}
+}
+
+/* The camera controls have their own strip above the canvas in portrait. */
+@media(max-width:680px){
+  #main .lesson .webgl-picture:not(.speed-picture){
+    margin-top:48px;overflow:visible;height:clamp(335px,110vw,485px);
+  }
+  #main .lesson .webgl-picture:not(.speed-picture) .camera-tools{top:-39px;right:12px}
+  [data-design=paper] #main .lesson.is-expanded .webgl-picture{
+    height:auto;min-height:clamp(300px,47dvh,520px);flex:1 0 auto
+  }
+  #main .lesson .scene-footer{padding-top:10px}
+  #main .lesson .scene-caption h3{margin:4px 0}
+  #main .lesson .scene-caption p{font-size:.94rem;line-height:1.52}
+  #main .lesson.is-expanded .scene-footer{flex-shrink:0}
+}
+::highlight(book-match){background:#ffdf91;color:#30220b}
+[data-tone=dark] ::highlight(book-match){background:#68502c;color:#fff4d8}
+#main .pan-position{display:block;width:calc(100% - 32px);height:22px;margin:2px auto 10px;accent-color:var(--muted);cursor:ew-resize}
+#main .pan-position[hidden]{display:none}
+#main .pan-position::-webkit-slider-runnable-track{height:4px;background:var(--line);border-radius:8px}
+#main .pan-position::-webkit-slider-thumb{appearance:none;width:36px;height:7px;margin-top:-1.5px;border-radius:20px;background:var(--muted)}
+#main .pan-position{appearance:none;background:transparent}
+#main .pan-position::-moz-range-track{height:4px;background:var(--line)}
+#main .pan-position::-moz-range-thumb{width:36px;height:7px;border:0;border-radius:20px;background:var(--muted)}
+@media(max-width:680px){
+  #main .lesson.is-expanded .scene-footer{gap:9px;padding-block:6px 0}
+  #main .lesson.is-expanded .scene-progress{padding-block:8px 12px}
+  #main .lesson.is-expanded .scene-caption p{font-size:.92rem;line-height:1.43}
+  [data-design=paper] #main .lesson.is-expanded .webgl-picture{min-height:clamp(265px,42dvh,465px)}
+  #main .table-frame.practice-table:not(.modes,.cost-scroll) td::before{display:block;content:attr(data-label);font-weight:550;margin-bottom:4px}
+}

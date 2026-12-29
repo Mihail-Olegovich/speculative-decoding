@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ru" data-design="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/cuda.svg">
+<link rel="preload" href="../assets/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>Глава 8. N-gram и Suffix · Спекулятивный декодинг · CUDA out of memory</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/visual-chapter.css">
+  <link rel="stylesheet" href="../assets/book6.css?v=9">
+  <link rel="stylesheet" href="../assets/lookup.css?v=30">
+  <link rel="stylesheet" href="../assets/theme.css">
+  <link rel="stylesheet" href="../assets/book-layout.css?v=28">
+  <script type="module" src="../assets/reader.js?v=47"></script>
+  <script type="module" src="../assets/lookup.js?v=47"></script>
+<link rel="stylesheet" href="../assets/design.css"><link rel="stylesheet" href="../assets/paper.css"><script src="../assets/mode.js?v=47"></script><script type="module" src="../assets/edition.js?v=47"></script><link rel="stylesheet" href="../assets/reading.css?v=48"></head>
+<body>
+<header class="topbar">
+  <button class="menu-toggle" type="button" aria-label="Оглавление" aria-expanded="false" aria-controls="book-navigation" title="Оглавление"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/></svg></button>
+  <a class="wordmark" href="../" aria-label="CUDA out of memory — начало книги"><img src="../assets/cuda.svg" alt="" width="42" height="35"><span>CUDA out of memory</span></a>
+</header>
+<a class="skip-link" href="#main">К содержанию</a>
+<aside class="sidebar" id="book-navigation">
+
+  <nav class="page-nav" aria-label="Главы книги">
+    <a href="../">Основная идея</a>
+    <a href="../eagle/">EAGLE-1</a>
+    <a href="../eagle-2/">EAGLE-2</a>
+    <a href="../eagle-3/">EAGLE-3</a>
+    <a href="../dflash/">DFlash</a>
+    <a href="../dflash-2/">DFlash‑2</a>
+    <a href="../dspark/">DSpark</a>
+    <a href="../lookup/" aria-current="page">N‑gram и Suffix</a>
+    <a href="../practice/">Практические советы по обучению draft моделей</a>
+  </nav>
+  <nav class="toc" aria-label="На этой странице">
+    <a href="#ngram">Как Prompt Lookup находит продолжение</a>
+    <a href="#suffix">Что хранит суффиксное дерево</a>
+    <a href="#score">Какие ветви попадут на проверку</a>
+    <a href="#hybrid">Когда поиск стоит дополнить черновой моделью</a>
+    <a href="#sources">Источники</a>
+  </nav>
+</aside>
+<div class="page-shell">
+
+<main id="main">
+<header class="chapter-hero">
+
+  <h1>Глава 8. N-gram и Suffix</h1>
+  <p class="hero-lead">Если в ответе повторяется фрагмент промпта, токены для проверки можно взять прямо из текста. Prompt Lookup копирует продолжение найденного фрагмента. SuffixDecoding учитывает ещё и то, какие продолжения встречались чаще в текущем запросе и в прошлых ответах.</p>
+</header>
+<section class="book-section" id="ngram">
+  <h2>Как Prompt Lookup находит продолжение</h2>
+  <p>Пусть модель составляет сводку по трём сообщениям. Она уже написала «Сегодня поезд в Омск». Во втором сообщении за этим фрагментом стоят слова «опоздал на час». Можно сразу предложить основной модели проверить эти три токена за один проход.</p>
+  <p>Последние <math class="symbol"><mi>n</mi></math> токенов текущей последовательности образуют <math class="symbol"><mi>n</mi></math>-грамму. В исходной реализации поиск начинается с <code>max_ngram_size</code>. Если точного совпадения раньше в тексте нет, алгоритм убирает один токен слева и пробует снова, вплоть до одного токена. При нескольких совпадениях одной длины он берёт первое, после которого можно скопировать заданные <code>num_pred_tokens</code> токенов. <a class="cite" href="https://github.com/apoorvumang/prompt-lookup-decoding" target="_blank" rel="noopener noreferrer">Prompt Lookup Decoding · Apoorv Saxena</a></p>
+  <figure id="lookup-demo" class="figure lookup-figure">
+    <figcaption>Как длина совпадения меняет черновик</figcaption>
+    <div class="lookup-controls" hidden>
+      <label>Максимальная длина <select id="lookup-window" aria-label="Максимальная длина совпадения">
+        <option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option>
+      </select></label>
+      <label>Кандидатов <select id="lookup-length" aria-label="Число кандидатов">
+        <option>1</option><option>2</option><option selected>3</option>
+      </select></label>
+    </div>
+    <div class="lookup-body">
+      <div class="lookup-label">Промпт</div>
+      <div class="lookup-history"></div>
+      <div class="lookup-label">Начало ответа и кандидаты на проверку</div>
+      <div class="lookup-answer token-run"></div>
+      <div class="lookup-legend"><span>Совпадение</span><span>Скопированное продолжение</span></div>
+    </div>
+    <p class="lookup-caption" aria-live="polite">При максимальной длине 5 алгоритм находит совпадение из четырёх токенов «Сегодня поезд в Омск» и копирует «опоздал на час».</p>
+  </figure>
+  <p>Уменьшим максимальную длину до трёх. Теперь запрос «поезд в Омск» совпадает со всеми тремя сообщениями. Первым идёт вчерашнее, поэтому черновик предлагает «прибыл вовремя.». При жадном декодировании, если основная модель после «Сегодня поезд в Омск» выбирает «опоздал», она отклонит «прибыл» уже на первой позиции.</p>
+  <p>В примере каждое слово и знак препинания считаются отдельным токеном. В реализации сравниваются идентификаторы токенов. При редактировании кода часто повторяются имена переменных и целые строки, в сводках — имена и названия, в ответах по документу — термины и цитаты. Чем длиннее дословный повтор, тем больше токенов удаётся подтвердить за один проход. Если совпадения нет, основная модель продолжает обычную генерацию.</p>
+</section>
+<section class="book-section" id="suffix">
+  <h2>Что хранит суффиксное дерево</h2>
+  <p>Пусть модель уже написала «Сегодня поезд в Омск». Последние два токена, «в Омск», образуют суффикс. Посмотрим, что шло за ними раньше. В трёх сообщениях из промпта встречаются три разных продолжения. А если в прошлых ответах модели «в Омск» часто встречалось вместе с «опоздал на час», это ещё один повод проверить такую цепочку.</p>
+  <p>Для быстрого поиска авторы хранят последовательности токенов в суффиксном дереве. Начнём с пустого корня и пройдём по двум токенам — «в», затем «Омск». Дочерние узлы покажут, какие токены шли дальше. Если перейти в узел «опоздал», увидим уже продолжения фразы «в Омск опоздал». У каждого узла есть счётчик, который показывает, сколько раз встретилась вся фраза от корня до этого узла.</p>
+  <p>У каждого запроса своё <strong>локальное дерево</strong>. Оно содержит промпт и уже написанную часть ответа. Пока в конце ответа стоит «в Омск», продолжения у этого последнего вхождения ещё нет. Поэтому в нашем примере подсказки дают только три сообщения из промпта.</p>
+  <p>В <strong>глобальном дереве</strong> собраны ответы модели на ранее завершённые запросы. Его можно построить по истории из <math class="symbol"><mi>n</mi></math> токенов за <math class="symbol"><mi>O</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo></math> и пополнять после завершения каждого запроса. Пока ответ генерируется, новые токены добавляются в локальное дерево. Так запросы могут обновлять свои деревья независимо друг от друга. В реализации авторов оба индекса хранятся в оперативной памяти CPU. <a class="cite" href="https://arxiv.org/html/2411.04975v3#S3.SS0.SSS0.Px1" target="_blank" rel="noopener noreferrer">Построение индекса, § 3</a></p>
+  <figure class="figure lookup-figure" id="suffix-demo">
+    <figcaption>Как продолжить «Сегодня поезд в Омск»</figcaption>
+    <div class="lookup-steps" role="group" aria-label="Этап SuffixDecoding" hidden></div>
+    <div class="suffix-flow">
+      <div class="suffix-question">
+        <div class="token-run"><span>Сегодня</span><span>поезд</span><span class="hit">в</span><span class="hit">Омск</span><span class="blank">?</span></div>
+        <label id="budget-control" hidden>Токенов на проверку
+          <select id="tree-limit" aria-label="Лимит черновых узлов"><option>2</option><option selected>4</option><option>6</option></select>
+        </label>
+      </div>
+      <div class="index-pair" id="matches">
+        <div class="suffix-source">
+          <h3>В промпте этого запроса</h3>
+          <div class="lookup-label">3 совпадения с продолжением</div>
+          <div class="match-lines" id="prompt-matches"></div>
+        </div>
+        <div class="suffix-source">
+          <h3>В ответах на другие запросы</h3>
+          <div class="lookup-label">10 совпадений с продолжением</div>
+          <div class="match-lines" id="history-matches"></div>
+        </div>
+      </div>
+      <div class="index-pair" id="scores" hidden>
+        <div class="suffix-source" data-source="local"><h3>По промпту этого запроса</h3></div>
+        <div class="suffix-source" data-source="global"><h3>По прошлым ответам</h3></div>
+      </div>
+      <div id="tree-example" hidden>
+        <div class="tree-toolbar">
+          <span class="lookup-label">Продолжения из 10 совпадений в прошлых ответах</span>
+          <div class="node-steps" role="group" aria-label="Сколько узлов уже выбрано"></div>
+        </div>
+        <div class="suffix-pan" tabindex="0" aria-label="Дерево кандидатов с оценками путей">
+          <svg class="suffix-tree" viewBox="0 0 720 218" role="img" aria-label="После «в Омск» возможны «опоздал на час», «опоздал на день», «прибыл вовремя» и «прибыл утром».">
+            <g class="tree-origin"><rect x="3" y="88" width="112" height="42" rx="8"/><text x="59" y="109">в Омск</text></g>
+            <g class="tree-lines"></g><g class="tree-labels"></g>
+          </svg>
+        </div>
+        <div class="lookup-legend tree-key"></div>
+        <div class="token-run suffix-result"></div>
+      </div>
+    </div>
+    <div class="lookup-caption" aria-live="polite">
+      <strong>Где уже встречалось «в Омск»?</strong>
+      <p>В промпте за этими словами по одному разу следовали «прибыл», «опоздал» и «отменили». Среди десяти совпадений в прошлых ответах семь продолжались словом «опоздал».</p>
+    </div>
+    <small>Пример по <a href="https://arxiv.org/html/2411.04975v3#S1.F1" target="_blank" rel="noopener noreferrer">рисунку 1 из статьи SuffixDecoding</a>. Текст и частоты учебные. На всех шагах ищем один и тот же суффикс «в Омск».</small>
+  </figure>
+</section>
+<section class="book-section" id="score">
+  <h2>Какие ветви попадут на проверку</h2>
+  <p>Допустим, у нас есть место для четырёх черновых токенов. Если взять «опоздал на час», останется ещё одно место. Что выгоднее добавить — «день» после «опоздал на» или «прибыл» сразу после «в Омск»?</p>
+  <p>Сравним эти варианты по одним и тем же десяти совпадениям в прошлых ответах. «Опоздал на день» встретилось дважды, а «прибыл» — трижды. Поэтому четвёртое место получит «прибыл». За один проход основная модель сможет проверить и длинную цепочку, и альтернативу на первой позиции.</p>
+  <h3>Как посчитать оценку целого пути</h3>
+  <p>У слова «час» на схеме стоит 50%. Откуда эта цифра? Из десяти фраз со словами «в Омск» семь продолжались словами «опоздал на». Уже среди этих семи в пяти случаях шло «час». Значит, частота последнего перехода равна 5/7, а частота всей цепочки «опоздал на час» — 5/10.</p>
+  <div class="math-example">
+    <div class="equation relations"><math display="block"><semantics><mrow><mi>C</mi><mo stretchy="false">(</mo><mi>v</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><msub><mi>n</mi><mi>v</mi></msub><mrow><munder><mo>∑</mo><mi>u</mi></munder><msub><mi>n</mi><mi>u</mi></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">C(v)=\frac{n_v}{\sum_u n_u}</annotation></semantics></math>
+<math display="block"><semantics><mrow><mi>D</mi><mo stretchy="false">(</mo><mi>v</mi><mo stretchy="false">)</mo><mo>=</mo><mi>D</mi><mo stretchy="false">(</mo><mi mathvariant="normal">parent</mi><mo stretchy="false">(</mo><mi>v</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo>⋅</mo><mi>C</mi><mo stretchy="false">(</mo><mi>v</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">D(v)=D(\mathrm{parent}(v))\cdot C(v)</annotation></semantics></math></div>
+    <p><math class="symbol"><mi>C</mi></math> — частота перехода к токену <math class="symbol"><mi>v</mi></math>. Его счётчик делим на сумму счётчиков всех продолжений из того же узла. После «опоздал на» это 5 для «час» и 2 для «день». Поэтому для «час» получаем 5 / (5 + 2).</p>
+    <p><math class="symbol"><mi>D</mi></math> — оценка пути до токена включительно. У совпавшего «в Омск» она равна 1. Дальше умножаем её на частоту каждого перехода. Для «опоздал» получаем 7/10, для «опоздал на» — 7/10 × 7/7, для «опоздал на час» — 7/10 × 7/7 × 5/7 = 0,50.</p>
+  </div>
+  <p>На каждом шаге можно добавить только токен, для которого уже выбран весь путь до родителя. Поэтому сначала сравниваем «опоздал» и «прибыл». Как только взяли «опоздал», к доступным вариантам добавляется «на». Из них снова берём узел с наибольшей оценкой <math class="symbol"><mi>D</mi></math>. Такой отбор называют жадным.</p>
+  <h3>Сколько токенов предложить и какое дерево выбрать</h3>
+  <p>Авторы заметили, что после длинного совпадения основная модель в среднем принимает больше токенов. Поэтому лимит зависит от длины совпавшего суффикса. Каждое место в лимите занимает один новый узел, даже если он начинает другую ветвь.</p>
+  <div class="math-example">
+    <div class="equation relations"><math display="block"><semantics><mrow><mi mathvariant="normal">MAX_SPEC</mi><mo stretchy="false">(</mo><mi>p</mi><mo stretchy="false">)</mo><mo>=</mo><mi>α</mi><mi>p</mi></mrow><annotation encoding="application/x-tex">\mathrm{MAX\_SPEC}(p)=\alpha p</annotation></semantics></math>
+<math display="block"><semantics><mrow><mi mathvariant="normal">SCORE</mi><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo><mo>=</mo><munder><mo>∑</mo><mrow><mi>v</mi><mo>∈</mo><mi>T</mi></mrow></munder><mi>D</mi><mo stretchy="false">(</mo><mi>v</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{SCORE}(T)=\sum_{v\in T}D(v)</annotation></semantics></math></div>
+    <p><math class="symbol"><mi>p</mi></math> — число совпавших токенов, <math class="symbol"><mi>α</mi></math> — настраиваемый коэффициент. При <math class="symbol"><mi>α</mi></math> = 2 совпадение «в Омск» даёт четыре места, а «поезд в Омск» — шесть.</p>
+    <p><math class="symbol"><mi mathvariant="normal">SCORE</mi></math> оценивает, сколько черновых токенов в среднем примет основная модель. Каждый выбранный узел может добавить в ответ один токен, поэтому складываем оценки путей. Для четырёх узлов из прошлых ответов получаем 0,70 + 0,70 + 0,50 + 0,30 = 2,20. Для четырёх узлов из промпта — 4 × ⅓ ≈ 1,33.</p>
+  </div>
+  <p>На схеме мы сравнили два источника для одного суффикса. В полном алгоритме поиск повторяют для разных длин суффикса в обоих деревьях. Основная модель получает поддерево с наибольшим <math class="symbol"><mi mathvariant="normal">SCORE</mi></math> и за один проход проверяет его с помощью <i>tree attention</i>. В ответ попадают токены одной принятой ветви. <a class="cite" href="https://arxiv.org/html/2411.04975v3#alg1" target="_blank" rel="noopener noreferrer">Алгоритм 1</a> · <a class="cite" href="https://arxiv.org/html/2411.04975v3#S3.F2" target="_blank" rel="noopener noreferrer">Зависимость от длины совпадения</a></p>
+</section>
+<section class="book-section" id="hybrid">
+  <h2>Когда поиск стоит дополнить черновой моделью</h2>
+  <p>При повторной правке файла модель может дословно воспроизвести несколько строк кода. Когда пользователь просит объяснить причины ошибки, продолжение часто приходится формулировать заново. В гибридном варианте авторы сначала запускают поиск. Если оценка лучшего поддерева превышает порог, используют найденные токены. В остальных случаях продолжение предлагает, например, EAGLE‑3. Порог можно подобрать по среднему числу токенов, которое основная модель принимает у этого черновика. <a class="cite" href="https://arxiv.org/html/2411.04975v3#S3.SS0.SSS0.Px5" target="_blank" rel="noopener noreferrer">Гибридный режим</a></p>
+</section>
+<section class="book-section sources" id="sources"><h2>Источники</h2>
+  <ol>
+    <li><a href="https://github.com/apoorvumang/prompt-lookup-decoding" target="_blank" rel="noopener noreferrer"><strong>Prompt Lookup Decoding</strong><span>Apoorv Saxena · исходная функция поиска</span></a></li>
+    <li><a href="https://arxiv.org/html/2411.04975v3" target="_blank" rel="noopener noreferrer"><strong>SuffixDecoding: Extreme Speculative Decoding for Emerging AI Applications</strong><span>Oliaro et al. · NeurIPS 2025 · версия 3</span></a></li>
+    <li><a href="https://github.com/snowflakedb/ArcticInference" target="_blank" rel="noopener noreferrer"><strong>ArcticInference</strong><span>Реализация SuffixDecoding от Snowflake</span></a></li>
+  </ol>
+</section>
+<footer class="chapter-footer"><a class="prev" href="../dspark/"><span>Предыдущая глава</span>DSpark</a><a class="next" href="../practice/"><span>Следующая глава</span>Практические советы по обучению draft моделей</a></footer>
+</main></div></body></html>

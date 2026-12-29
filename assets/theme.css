@@ -1,0 +1,187 @@
+:root {
+  color-scheme: light dark;
+  --scene-paper: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111820;
+    --paper: #18232d;
+    --ink: #e0eaf2;
+    --body-text: #c2d0db;
+    --muted: #9fb2c2;
+    --line: #364957;
+    --green: #94cbeb;
+    --green-soft: #253e50;
+    --ochre: #e9bd7d;
+    --raised: #202f3b;
+    --blue-card: #244356;
+    --blue-text: #c8e8f9;
+    --green-card: #233e36;
+    --green-text: #ace3c4;
+    --gold-card: #463820;
+    --gold-text: #f3d9a1;
+    --red-card: #4a2d2b;
+    --red-text: #ffc2b3;
+    --purple-card: #39324e;
+    --button-active: #8bc7e6;
+    --button-active-text: #102a3a;
+    --scene-paper: #172530;
+  }
+
+  main p, .layer-explanation, .note p { color: var(--body-text); }
+  .page-nav a, .sidebar .chapter-link { color: var(--body-text); }
+  .page-nav [aria-current=page], .sidebar .chapter-link { background: var(--green-soft); color: var(--blue-text); }
+  .page-nav small, .implementation-note, .tree-node small, .mask-table th { color: var(--muted); }
+  .sidebar:has(.page-nav) { border-color: var(--line); }
+  ::selection { background: #355b73; color: #fff; }
+
+  .math-example, .pipeline, .lesson, .figure,
+  .df-figure, .d2-figure, .e3-figure, .ds-figure {
+    background: var(--paper); border-color: var(--line); color: var(--ink);
+  }
+
+  .math-example p, .alignment th, .alignment td, .mass-ledger th, .mass-ledger td,
+  .scene-toolbar, .scene-caption, .scene-footer, .webgl-readout, .level-labels,
+  .draft-example #tree-reading, .df-table td, .e3-matrix th, .e3-matrix td,
+  .ds-table th, .ds-table td, #main .ds-caption, .df-caption, .e3-caption {
+    border-color: var(--line);
+  }
+
+  .pipeline figcaption, .known-token-control, .shift-pairs span, .scene-count,
+  .scene-footer .scene-count, .scene-caption p, .camera-hint, .theory p, .principle span,
+  .shape-route i, .feature-strip > span, .d2-source, .df-credit, .df-table th,
+  .level-labels, .draft-example .score-key, .matrix-key, .mask-path small, .flow-arrow, .pipeline-arrow {
+    color: var(--muted);
+  }
+
+  .theory { border-color: var(--line); }
+  .principle b, .theory summary, .knobs output, .df-credit a, .merge-result > span,
+  .compact-ar .model-block strong, .toc a:hover, .toc a.active { color: var(--green); }
+  .compact-ar .flow-arrow { color: var(--muted); }
+  .webgl-error, .sampling-result.rejected { color: var(--red-text); }
+  .knobs input, .next-prob progress { accent-color: var(--green); }
+  .scene-picture, .webgl-picture { background: var(--scene-paper); }
+  .camera-tools button, .webgl-readout { background: var(--raised); border-color: var(--line); color: var(--body-text); }
+  .step-arrow { background: var(--green-soft); color: var(--ink); }
+  .step-arrow:hover:not(:disabled) { background: var(--blue-card); }
+
+  .cycle-map { background: var(--line); border-color: var(--line); }
+  .cycle-map a { background: var(--paper); color: var(--blue-text); }
+  .cycle-map a:hover, .camera-tools button:hover, .button:hover, .layer:hover { background: var(--blue-card); }
+  .cycle-map small { color: var(--muted); }
+  select, .context-choice select, .button, .tree-controls button, .branch-choice button,
+  .stations button, .step-select button, .scene-progress button, .inspector-selector button,
+  .df-controls button, .df-table button, .e3-steps button, .e3-matrix button,
+  .d2-switches button, .ds-controls button {
+    background: var(--raised); border-color: var(--line); color: var(--ink);
+  }
+  .button.primary, .button-primary,
+  .stations button[aria-pressed=true], .branch-choice [aria-pressed=true], .step-select button[aria-pressed=true],
+  .scene-progress button[aria-pressed=true], .df-figure button[aria-pressed=true],
+  .e3-steps button[aria-pressed=true], .e3-matrix button[aria-pressed=true],
+  .d2-switches button[aria-pressed=true], .ds-controls button[aria-pressed=true] {
+    background: var(--button-active); border-color: var(--button-active); color: var(--button-active-text);
+  }
+  .button.primary:hover { background: #b6dff3; }
+
+  .known, .discarded-token, .empty-token, .tree-node, .tree-node.root-node,
+  .mask-table td, .dist-track, .position-ids, .layer, .group-0, .df-figure .closed,
+  .path-token.dropped, .df-table tbody th {
+    background: var(--raised); border-color: var(--line); color: var(--body-text);
+  }
+  .empty-token, .discarded-token, .e3-matrix .blocked, .df-figure .closed { color: var(--muted); }
+  .draft-token, .feature-row, .pair-inputs > div+div, .token-layer, .fork-lane span,
+  .ds-anchor, .group-2, .key-chip.group-2, .df-figure .anchor, .path-token.expand {
+    background: var(--gold-card); border-color: #916d36; color: var(--gold-text);
+  }
+  .accepted-token, .tree-node.accepted, .mask-table td.allowed, .fork[data-step="3"] .fork-lane:first-child span,
+  .df-figure .mask, .ds-selected, .ds-table .ds-winner {
+    background: var(--green-card); border-color: #426c5b; color: var(--green-text);
+  }
+  .mask-table tr.selected td.allowed { background: #345948; color: #daffe7; }
+  .rejected-token, .correction-token { background: var(--red-card); border-color: #8d5b53; color: var(--red-text); }
+  .model-block, .compact-ar .model-block, .feature-layer, .trainable-layer, .token-row, .note,
+  .shape-route span, .fork-root, .word-path > span:first-child, .pair-inputs > div,
+  .key-chip, .key-chip.group-1, .group-1, .df-figure .ctx, .ds-token:not(.ds-anchor,.ds-selected),
+  .tree-node.on-path, .path-token, .path-token.selected {
+    background: var(--blue-card); border-color: #466678; color: var(--blue-text);
+  }
+  .path-token.dropped { background: var(--raised); border-color: var(--line); color: var(--muted); }
+  .path-token.expand:not(.selected) { background: var(--gold-card); border-color: #916d36; color: var(--gold-text); }
+  .layer[aria-pressed=true], .dist-column.selected .dist-track { background: var(--green-soft); }
+  .tree-node[aria-pressed=true] { border-color: var(--green); box-shadow: 0 0 0 2px var(--green-soft); }
+  .tree-diagram path, .path-map line { stroke: #87a7ba; }
+  .path-map line.selected { stroke: #a4d5ef; }
+  .path-map line.dropped { stroke: #4f6577; }
+  .path-map {
+    background: linear-gradient(to right, transparent 33.2%, var(--line) 33.3%, transparent 33.5%, transparent 66.5%, var(--line) 66.6%, transparent 66.8%);
+  }
+  .mass-ledger td:nth-child(4) { background: var(--green-card); }
+  .mass-ledger td:nth-child(5) { background: var(--blue-card); }
+  .feature-strip [data-vector] span { color: var(--ink); }
+  pre { background: var(--raised); }
+  pre code { color: var(--green-text); }
+
+  .df-caption, .e3-caption, #main .d2-note, #main .ds-caption, .ds-table thead, .ds-flow-stage {
+    background: var(--raised); border-color: var(--line);
+  }
+  .df-table .selected { outline-color: var(--green); }
+  .ds-flow-stage:last-child, .ds-stopped { background: var(--gold-card); border-color: #785e33; color: var(--gold-text); }
+  .ds-down, .ds-compare tbody th { color: var(--blue-text); }
+  .ds-mask { border: 1px solid #5e8195; }
+
+  .inference-map text { fill: var(--ink); }
+  .inference-map .stage-label { fill: var(--gold-text); }
+  .inference-map .panel { fill: var(--raised); stroke: var(--line); }
+  .inference-map .token { fill: var(--paper); stroke: #6b879b; }
+  .inference-map .teacher-op, .inference-map .embed { fill: var(--blue-card); }
+  .inference-map .low, .inference-map .fusion { fill: var(--green-card); }
+  .inference-map .fusion { stroke: #618975; }
+  .inference-map .mid, .inference-map .draft-op { fill: var(--gold-card); }
+  .inference-map .draft-op { stroke: #987b46; }
+  .inference-map .high { fill: var(--red-card); }
+  .inference-map .own { fill: var(--purple-card); }
+  .inference-map .wire { stroke: #9ab0bd; }
+  .inference-map marker path { fill: #9ab0bd; }
+
+  .d2-chart text { fill: var(--body-text); }
+  .d2-grid { stroke: var(--line); }
+  .d2-chart [data-series]:nth-of-type(1), .d2-series li:nth-child(1) i { --series-color: #e0a57d; }
+  .d2-chart [data-series]:nth-of-type(2), .d2-series li:nth-child(2) i { --series-color: #82bde1; }
+  .d2-chart [data-series]:nth-of-type(3), .d2-series li:nth-child(3) i { --series-color: #c0a3de; }
+  .d2-chart [data-series]:nth-of-type(4), .d2-series li:nth-child(4) i { --series-color: #72cdb2; }
+  .d2-chart [data-series] polyline { stroke: var(--series-color); }
+  .d2-chart [data-series] circle { fill: var(--series-color); }
+  .d2-original {
+    --surface: var(--paper);
+    --fig-text: var(--ink);
+    --fig-muted: var(--body-text);
+    --fig-faint: #9aabb8;
+    --fig-arrow: #a8bbc9;
+    --fig-stroke: #657f91;
+    --fig-stroke-soft: #657f9170;
+    --fig-panel-fill: var(--raised);
+    --fig-box-fill: var(--blue-card);
+    --fig-candidate-fill: var(--paper);
+    --fig-amber-fill: var(--gold-card);
+    --fig-amber-stroke: #a68448;
+    --fig-amber-text: var(--gold-text);
+    --fig-green-fill: var(--green-card);
+    --fig-green-stroke: #6d9d89;
+    --fig-green-text: var(--green-text);
+    --fig-mask-text: var(--green-text);
+    --fig-mask-stroke: #739c83;
+    --fig-mask-stripe: #8eb6a034;
+    --fig-coral-fill: var(--red-card);
+    --fig-coral-text: var(--red-text);
+    --fig-reject: var(--red-text);
+    --fig-reject-text: var(--red-text);
+    --fig-reject-stroke: #ab736b;
+    background: var(--paper); border-color: var(--line);
+  }
+  .d2-anchor { background: var(--gold-card); border-color: #a68448; }
+  .d2-mask { border-color: #739c83; background: repeating-linear-gradient(45deg, var(--paper) 0 3px, #8eb6a034 3px 5px); }
+  .d2-accept { background: var(--green-card); border-color: #6d9d89; }
+  .d2-legend .d2-edge { background: var(--green-text); }
+}

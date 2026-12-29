@@ -1,0 +1,119 @@
+#main .lookup-figure {
+  --accepted-bg: #def1e7;
+  --accepted-text: #205e43;
+  padding: 0;
+  overflow: hidden;
+  font-size: 1rem;
+}
+.lookup-figure figcaption {
+  padding: 20px 22px 16px;
+  font-size: 1.08rem;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+.lookup-controls, .lookup-steps, .tree-toolbar, .lookup-legend, .token-run {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.lookup-controls, .lookup-steps { margin: 0 22px 18px; }
+.lookup-controls { gap: 10px 24px; }
+.lookup-figure label { display: flex; align-items: center; gap: 9px; font-size: .88rem; }
+.lookup-figure select, .lookup-figure button {
+  font: 520 .88rem/1.5 var(--sans);
+  color: var(--reading-text);
+  border: 1px solid var(--line);
+  background: var(--control);
+  border-radius: 7px;
+  padding: 6px 11px;
+}
+.lookup-figure button:hover { border-color: var(--muted); }
+.lookup-figure button[aria-pressed=true] { background: var(--control-on); color: var(--control-on-text); }
+.lookup-figure [hidden] { display: none; }
+.lookup-body, .suffix-flow { padding: 0 22px 20px; }
+.lookup-label { font: 550 .84rem/1.45 var(--sans); color: var(--muted); }
+.lookup-history { display: grid; gap: 8px; padding: 9px 0 17px; border-bottom: 1px solid var(--line); margin-bottom: 15px; }
+.token-run { gap: 4px; }
+.token-run span {
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: .9rem;
+  line-height: 1.5;
+  background: var(--calm);
+  color: var(--reading-text);
+}
+.lookup-answer, .suffix-result:not(:empty) { margin-top: 9px; }
+.token-run .hit { background: var(--green-soft); color: var(--green); }
+.token-run .proposal { color: var(--accent); background: var(--accent-soft); }
+.lookup-legend { margin-top: 14px; gap: 7px 17px; color: var(--muted); font-size: .82rem; }
+.lookup-legend span { display: inline-flex; gap: 6px; align-items: center; }
+.lookup-legend span::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: var(--green); }
+#lookup-demo .lookup-legend span:nth-child(2)::before { background: var(--accent); }
+#main .lookup-caption {
+  padding: 15px 22px;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  background: var(--calm);
+  font-size: .95rem;
+  line-height: 1.62;
+  color: var(--reading-text);
+  max-width: none;
+}
+.lookup-figure > small { display: block; padding: 12px 22px; color: var(--muted); line-height: 1.6; }
+.suffix-question { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.token-run .blank { background: transparent; border: 1px dashed var(--muted); color: var(--muted); padding-block: 4px; }
+.index-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.suffix-source { padding: 16px; border: 1px solid var(--line); border-radius: 9px; }
+.suffix-source.winner { border-color: var(--accent); }
+.suffix-source h3 { margin: 0 0 5px; font-size: 1rem; }
+.suffix-source strong { display: block; margin-top: 14px; font: 550 .94rem var(--mono); color: var(--reading-text); }
+.suffix-source.winner strong { color: var(--accent); }
+.match-lines { margin-top: 12px; }
+.match-lines > div, .score-line { display: grid; align-items: baseline; gap: 9px; padding: 8px 0; font-size: .9rem; line-height: 1.55; }
+.match-lines > div { grid-template-columns: auto 1fr auto; }
+.match-lines .hit { padding: 2px 6px; border-radius: 4px; color: var(--green); background: var(--green-soft); }
+.match-lines .occurrences, .score-line span:last-child { font: 500 .9rem var(--mono); color: var(--muted); }
+.score-line { grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); }
+.tree-toolbar, .node-steps { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.tree-toolbar { justify-content: space-between; margin-block: 20px 14px; gap: 12px; }
+.node-steps span { font-size: .86rem; margin-right: 5px; }
+.lookup-figure .node-steps button { width: 34px; min-height: 34px; padding: 0; font-variant-numeric: tabular-nums; }
+.tree-key span::before { background: var(--muted); }
+.tree-key .new::before { background: var(--accent); }
+.tree-key .kept::before { background: var(--accent-soft); border: 1px solid var(--accent); }
+.tree-key .yes::before { background: var(--accepted-text); }
+.suffix-tree .current rect { fill: var(--accent); stroke: var(--accent); }
+.suffix-tree .current text { fill: var(--paper); }
+.suffix-tree path.current { stroke: var(--accent); stroke-width: 2; }
+#main .lookup-caption strong { color: var(--ink); }
+#main .lookup-caption p { margin: 5px 0 0; color: var(--reading-text); font-size: .96rem; line-height: 1.65; }
+.suffix-pan { overflow-x: auto; }
+.suffix-tree { display: block; width: 100%; min-width: 575px; max-width: 850px; margin: auto; }
+.suffix-tree text { text-anchor: middle; dominant-baseline: central; font: 540 15px var(--sans); fill: var(--reading-text); }
+.suffix-tree .tree-percent { font: 13px var(--mono); }
+.suffix-tree rect { fill: var(--calm); stroke: var(--line); }
+.suffix-tree path { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+.suffix-tree .tree-origin rect { fill: var(--green-soft); stroke: var(--green); }
+.suffix-tree .chosen rect { fill: var(--accent-soft); stroke: var(--accent); }
+.suffix-tree .chosen text { fill: var(--accent); }
+.suffix-tree path.chosen { stroke: var(--accent); stroke-width: 2; }
+.suffix-tree .outside { opacity: .68; }
+.suffix-tree .confirmed rect { fill: var(--accepted-bg); stroke: var(--accepted-text); }
+.suffix-tree .confirmed text { fill: var(--accepted-text); }
+.suffix-tree path.confirmed { stroke: var(--accepted-text); stroke-width: 2.5; }
+.token-run .confirmed { background: var(--accepted-bg); color: var(--accepted-text); }
+.suffix-tree :is(g, rect, text, path) { transition: fill .25s, stroke .25s, opacity .25s; }
+@media (prefers-color-scheme: dark) {
+  #main .lookup-figure { --accepted-bg: #1c3e32; --accepted-text: #97e4bb; }
+}
+@media (max-width: 900px) {
+  .lookup-figure { scroll-margin-top: 40px; }
+}
+@media (max-width: 650px) {
+  .index-pair { grid-template-columns: 1fr; gap: 8px; }
+  .lookup-body, .suffix-flow, .lookup-figure figcaption, .lookup-figure > small, #main .lookup-caption { padding-inline: 13px; }
+  .lookup-controls, .lookup-steps { margin-inline: 13px; }
+  .suffix-source { padding: 11px; }
+  .token-run span { padding: 4px 6px; }
+}

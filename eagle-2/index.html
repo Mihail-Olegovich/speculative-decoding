@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru" data-design="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/cuda.svg">
+<link rel="preload" href="../assets/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>Глава 3. EAGLE-2 · Спекулятивный декодинг · CUDA out of memory</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/visual-chapter.css">
+  <link rel="stylesheet" href="../assets/book6.css?v=9">
+  <link rel="stylesheet" href="../assets/eagle2.css">
+  <link rel="stylesheet" href="../assets/theme.css">
+  <link rel="stylesheet" href="../assets/book-layout.css?v=28">
+  <script type="module" src="../assets/reader.js?v=47"></script>
+  <script type="module" src="../assets/eagle2.js"></script>
+<link rel="stylesheet" href="../assets/design.css"><link rel="stylesheet" href="../assets/paper.css"><script src="../assets/mode.js?v=47"></script><script type="module" src="../assets/edition.js?v=47"></script><link rel="stylesheet" href="../assets/reading.css?v=48"></head>
+<body>
+<header class="topbar">
+  <button class="menu-toggle" type="button" aria-label="Оглавление" aria-expanded="false" aria-controls="book-navigation" title="Оглавление"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/></svg></button>
+  <a class="wordmark" href="../" aria-label="CUDA out of memory — начало книги"><img src="../assets/cuda.svg" alt="" width="42" height="35"><span>CUDA out of memory</span></a>
+</header>
+<a class="skip-link" href="#main">К содержанию</a>
+<aside class="sidebar" id="book-navigation">
+
+  <nav class="page-nav" aria-label="Главы книги">
+    <a href="../">Основная идея</a>
+    <a href="../eagle/">EAGLE-1</a>
+    <a href="../eagle-2/" aria-current="page">EAGLE-2</a>
+    <a href="../eagle-3/">EAGLE-3</a><a href="../dflash/">DFlash</a>
+    <a href="../dflash-2/">DFlash‑2</a>
+    <a href="../dspark/">DSpark</a>
+    <a href="../lookup/">N‑gram и Suffix</a>
+    <a href="../practice/">Практические советы по обучению draft моделей</a>
+  </nav>
+  <nav class="toc" aria-label="На этой странице">
+    <a href="#confidence">Как оценить ветвь до проверки</a>
+    <a href="#expansion">Expansion. Какие узлы продолжить?</a>
+    <a href="#reranking">Reranking. Какие узлы отправить основной модели?</a>
+    <a href="#sources">Источники</a>
+  </nav>
+</aside>
+<div class="page-shell">
+
+<main id="main">
+<header class="chapter-hero">
+  <h1>Глава 3. EAGLE-2</h1>
+  <p class="hero-lead">В EAGLE-1 форма дерева задана заранее. EAGLE-2 использует тот же черновик, но решает, какие ветви вырастить и передать на проверку, уже после того, как увидит контекст.</p>
+</header>
+<section class="book-section" id="confidence">
+  <h2>Как оценить ветвь до проверки</h2>
+  <p>После «Кот сидит» возможны и «на», и «под». Если оба продолжения правдоподобны, есть смысл подготовить несколько слов для каждой ветви. В другом контексте одно продолжение может оказаться настолько вероятным, что те же места в дереве выгоднее отдать следующим словам одной фразы. Как выбрать между этими вариантами, пока основная модель ещё не проверяла черновик?</p>
+  <p>Черновик уже вычислил вероятность каждого токена. Авторы сгруппировали предложения по этой вероятности и посмотрели, какую долю в каждой группе принимала основная модель. В эксперименте с Vicuna 7B на Alpaca в группе с уверенностью ниже 5 % принималось около 4 % токенов, а в группе выше 95 % — около 98 %. Такая калибровка позволяет использовать вероятность черновика как приближённую оценку для отбора. Окончательное решение принимает основная модель по правилу из предыдущей главы. <a class="cite" href="https://arxiv.org/html/2406.16858v2#S3.SS2" target="_blank" rel="noopener noreferrer">Измерения калибровки, рис. 6</a></p>
+  <p>У глубокого узла есть ещё одно условие. Чтобы «стуле» попало в ответ, проверку сначала должно пройти «на». Поэтому для всего пути EAGLE-2 перемножает оценки отдельных шагов.</p>
+  <div class="math-example">
+    <div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mover accent="true"><mrow><mi>V</mi><mspace width="0" height="0.88em"></mspace></mrow><mo stretchy="false">ˆ</mo></mover><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo><munder><mo>∏</mo><mrow><mi>j</mi><mtext> </mtext><mo>∈</mo><mtext> </mtext><mrow><mi mathvariant="normal">p</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">h</mi></mrow><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo></mrow></munder><msub><mi>c</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">\widehat V(t)=\prod_{j\,\in\,\mathrm{path}(t)}c_j</annotation></semantics></math></span></div>
+    <p>Здесь <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi></mrow><annotation encoding="application/x-tex">j</annotation></semantics></math></span> — очередной токен на пути к выбранному узлу, а <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">c_j</annotation></semantics></math></span> — вероятность, которую черновик дал ему <em>после предыдущих токенов этой ветви</em>. Например, для «на» она равна 0,60, а для «стуле» после «Кот сидит на» — 0,40. Тогда оценка пути «на стуле» равна <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0,60</mn><mo>⋅</mo><mn>0,40</mn><mo>=</mo><mn>0,24</mn></mrow><annotation encoding="application/x-tex">0{,}60\cdot0{,}40=0{,}24</annotation></semantics></math></span>. Корень — уже известный префикс, его вклад равен единице. Шляпка у <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover accent="true"><mrow><mi>V</mi><mspace width="0" height="0.88em"></mspace></mrow><mo stretchy="false">ˆ</mo></mover></mrow><annotation encoding="application/x-tex">\widehat V</annotation></semantics></math></span> напоминает, что это прогноз до проверки.</p>
+  </div>
+</section>
+<section class="book-section" id="expansion">
+  <h2>Expansion. Какие узлы продолжить?</h2>
+  <p>Пусть один проход черновика может продолжить два узла. На первом уровне это «на» и «под». Благодаря tree attention черновик обрабатывает их параллельно. «Ковре» и «стуле» получают контекст с «на», а «столом» и «окном» — с «под». Теперь на уровне уже четыре узла. Если каждый раз продолжать все четыре, затем все восемь, стоимость проходов быстро вырастет.</p>
+  <p>Для следующего прохода EAGLE-2 выбирает <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi></mrow><annotation encoding="application/x-tex">k</annotation></semantics></math></span> узлов <em>текущего уровня</em> с наибольшими оценками пути. В нашем примере два лучших узла — «ковре» (0,36) и «стуле» (0,24). Только для них черновик вычислит ещё один уровень. «Столом» (0,22) остаётся в построенном дереве как возможное окончание фразы.</p>
+  <figure id="draft-tree" class="pipeline draft-example">
+    <figcaption>Как меняется дерево при смене префикса</figcaption>
+    <div id="tree-demo" hidden>
+      <label class="context-choice">Префикс
+        <select id="e2-prefix"><option>Кот сидит</option><option>Кот свернулся клубком</option></select>
+      </label>
+      <div class="step-select" role="group" aria-label="Этап построения">
+        <button type="button" aria-pressed="true">1. Первый уровень</button>
+        <button type="button" aria-pressed="false">2. Выбор ветвей</button>
+        <button type="button" aria-pressed="false">3. Ещё один проход</button>
+        <button type="button" aria-pressed="false">4. Reranking</button>
+      </div>
+      <div class="level-labels" aria-hidden="true"><span>Первый токен</span><span>Второй</span><span>Третий</span></div>
+      <div class="path-map">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="path-nodes"></div>
+      </div>
+      <p id="tree-reading" aria-live="polite"></p>
+    </div>
+    <noscript><p>В примере после «Кот сидит» черновик продолжает «на ковре» и «на стуле». При общем отборе в дерево возвращается короткая ветвь «под столом». Её оценка 0,22 выше, чем 0,18 у «на стуле.».</p></noscript>
+  </figure>
+</section>
+<section class="book-section" id="reranking">
+  <h2>Reranking. Какие узлы отправить основной модели?</h2>
+  <p>Допустим, основная модель за один проход проверит шесть кандидатов. Теперь сравним <em>все построенные узлы</em>, включая те, которые черновик больше не продолжал. После «на стуле» черновик даёт точке вероятность 0,75. Но оценка всего пути «на стуле.» равна <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0,24</mn><mo>⋅</mo><mn>0,75</mn><mo>=</mo><mn>0,18</mn></mrow><annotation encoding="application/x-tex">0{,}24\cdot0{,}75=0{,}18</annotation></semantics></math></span>. У более короткого «под столом» оценка 0,22. Именно «столом» получает шестое место.</p>
+  <p>Так работают два отдельных ограничения. <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi></mrow><annotation encoding="application/x-tex">k</annotation></semantics></math></span> определяет, сколько узлов продолжить на очередном проходе черновика, а <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi></mrow><annotation encoding="application/x-tex">m</annotation></semantics></math></span> — сколько кандидатов из всего дерева получит основная модель. Чтобы оценить путь до потомка, умножаем оценку пути до родителя на вероятность следующего токена. Этот множитель не больше единицы, поэтому оценка вероятности принятия всего пути у потомка не может быть выше, чем у родителя. При равных оценках предпочтение получает более короткий путь. В итоге у каждого из отобранных узлов сохраняются все предки.</p>
+  <p>Переключите префикс на «Кот свернулся клубком» на последнем шаге схемы. При том же бюджете все шесть мест теперь достаются фразам, начинающимся с «на». Отобранные токены проверяются за один проход с маской дерева, как в EAGLE-1. Черновик EAGLE-1 уже вычисляет вероятности следующих токенов, когда предлагает продолжение. EAGLE-2 использует эти же вероятности, чтобы оценить пути и отсортировать узлы. Поэтому для той же основной модели можно взять готовый черновик EAGLE-1 без дообучения. <a class="cite" href="https://arxiv.org/html/2406.16858v2#S4" target="_blank" rel="noopener noreferrer">Алгоритм и схема авторов, § 4 и рис. 7</a></p>
+</section>
+<section class="book-section sources" id="sources">
+  <h2>Источники</h2>
+  <ol><li><a href="https://aclanthology.org/2024.emnlp-main.422/" target="_blank" rel="noopener noreferrer">EAGLE-2: Faster Inference of Language Models with Dynamic Draft Trees <span>Li et al. · EMNLP 2024</span></a></li>
+  <li><a href="https://github.com/SafeAILab/EAGLE" target="_blank" rel="noopener noreferrer">SafeAILab/EAGLE <span>Код авторов и ссылки на веса черновых моделей</span></a></li></ol>
+</section>
+<footer class="chapter-footer"><a class="prev" href="../eagle/"><span>Предыдущая глава</span>EAGLE-1</a><a class="next" href="../eagle-3/"><span>Следующая глава</span>EAGLE-3</a></footer>
+</main></div></body></html>

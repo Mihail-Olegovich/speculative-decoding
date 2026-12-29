@@ -1,0 +1,47 @@
+#main .book-section > p, #main .math-example p { font-size: 1rem }
+
+.ds-figure { margin: 24px 0 28px; max-width: 860px; overflow: hidden; background: #fff; border: 1px solid #d5e0e6; border-radius: 8px; color: #2a4354 }
+.ds-figure figcaption { padding: 18px 20px 11px; font-size: 1.08rem; font-weight: 650 }
+.ds-flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 20px 14px }
+.ds-flow-stage { padding: 12px; background: #f0f5f8; border: 1px solid #e1eaef; border-radius: 6px }
+.ds-flow-stage:last-child { background: #f8f6f0; border-color: #ede8da }
+.ds-flow-stage h3 { margin: 0 0 12px; font-size: 1rem; text-align: center }
+.ds-positions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; text-align: center }
+.ds-positions > div { display: grid; gap: 6px; justify-items: center }
+.ds-positions small { line-height: 1.4; font-size: .85rem }
+.ds-token { display: inline-block; padding: 5px 9px; border-radius: 4px; background: #e6eef4; font-weight: 650; color: #23465d }
+.ds-anchor { background: #f5e7be; color: #634a19 }
+.ds-mask { background: #dce8ee; color: #3d5360 }
+.ds-down { line-height: 1; color: #507088 }
+.ds-selected { background: #dceee2; color: #275743 }
+.ds-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 20px 12px; font-size: .9rem }
+.ds-controls button { border: 1px solid #b9cdd5; border-radius: 5px; background: #fff; padding: 6px 11px; font: inherit; color: #2b5066; cursor: pointer }
+.ds-controls button[aria-pressed="true"] { background: #315b70; color: #fff; border-color: #315b70 }
+.ds-figure [hidden] { display: none }
+.ds-figure :focus-visible, .ds-pan:focus-visible { outline: 2px solid #a26312; outline-offset: -2px }
+.ds-pan { overflow-x: auto }
+.ds-figure .ds-pan { margin: 0 20px 14px }
+.ds-table { width: 100%; border-collapse: collapse; font-size: .9rem; line-height: 1.5; font-variant-numeric: tabular-nums }
+.ds-table thead { background: #eaf1f5 }
+.ds-table th, .ds-table td { border-bottom: 1px solid #dce6eb; padding: 8px 10px; text-align: left }
+.ds-table :is(td,th):not(:first-child) { text-align: right }
+.ds-compare { min-width: 495px }
+.ds-compare :is(td,th):not(:first-child) { width: 39%; text-align: left }
+.ds-compare tbody th { color: #2f5162 }
+.ds-budget { min-width: 525px }
+.ds-logits { min-width: 370px }
+.ds-table .ds-winner { background: #e4f2e9; color: #254c36 }
+.ds-table .ds-winner td:last-child { font-weight: 700 }
+.ds-stopped { background: #f8eee0; color: #6d481c }
+#main .ds-caption { margin: 0; padding: 13px 20px; font-size: .95rem; line-height: 1.55; background: #f2f7f8; border-top: 1px solid #e2edef }
+#main .ds-legend { margin: 0 20px 12px; font-size: .9rem }
+.ds-loss { padding-left: 22px }
+.ds-loss li { margin-bottom: 8px }
+#vllm code { overflow-wrap: anywhere }
+
+@media (max-width: 560px) {
+  .ds-figure figcaption, #main .ds-caption { padding-inline: 12px }
+  .ds-flow, .ds-controls, .ds-figure .ds-pan, #main .ds-legend { margin-inline: 12px }
+  .ds-flow { grid-template-columns: 1fr }
+  .ds-table th, .ds-table td { padding-inline: 6px }
+}

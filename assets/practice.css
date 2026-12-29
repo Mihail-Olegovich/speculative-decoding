@@ -1,0 +1,117 @@
+.practice-table {
+  overflow-x: auto;
+  margin-block: 22px 30px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.practice-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  color: var(--reading-text);
+  font-size: .96rem;
+  line-height: 1.6;
+}
+.practice-table :is(th, td) {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.practice-table th { color: var(--ink); font-weight: 600; }
+.practice-table thead { background: var(--calm); }
+.practice-table tbody tr:last-child > * { border-bottom: none; }
+.practice-table a { text-underline-offset: .2em; }
+.practice-table tbody th { width: 21%; }
+.modes thead th:not(:first-child) { width: 39.5%; }
+.cache-estimate figcaption { font-weight: 620; font-size: 1.08rem; margin-bottom: 18px; }
+.cache-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.cache-fields[hidden] { display: none; }
+.cache-fields label { display: grid; gap: 7px; color: var(--reading-text); font-size: .9rem; }
+.cache-fields :is(input, select) {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background-color: var(--control);
+  color: var(--ink);
+  font-size: 1rem;
+  padding: 9px;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+}
+.cache-output {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: baseline;
+  padding: 17px 0;
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cache-output output { color: var(--accent); font-size: 1.75rem; font-weight: 600; }
+.cache-detail { font: .9rem/1.6 var(--mono); color: var(--reading-text); }
+.cache-estimate small { display: block; color: var(--muted); line-height: 1.55; }
+@media (max-width: 1100px) {
+  .cache-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .practice-table :is(th,td) { padding: 12px 10px; font-size: .9rem; }
+  .practice-table.modes table { min-width: 535px; }
+  .cache-fields { gap: 14px 10px; }
+  .cache-fields :is(input, select) { font-size: .94rem; padding: 6px; }
+  .cache-fields label { font-size: .83rem; }
+  .cache-output { display: grid; }
+}
+
+.context-cost figcaption { font-size: 1.08rem; font-weight: 620; }
+#main .context-cost p { margin: 12px 0; color: var(--reading-text); font-size: .96rem; line-height: 1.65; }
+.context-controls:not([hidden]), .context-controls [role=group], .context-controls label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.context-controls:not([hidden]) { justify-content: space-between; gap: 14px; padding-top: 6px; }
+.context-controls button, .context-controls input {
+  font: 520 .9rem/1.45 var(--sans);
+  background: var(--control);
+  color: var(--reading-text);
+  border: 1px solid var(--line);
+  padding: 8px 11px;
+  border-radius: 6px;
+}
+.context-controls label { font-size: .9rem; }
+.context-controls input { width: 6.2rem; }
+.context-controls button[aria-pressed=true] {
+  background: var(--control-on);
+  color: var(--control-on-text);
+  border-color: var(--control-on);
+}
+.cost-scroll { margin: 18px 0 14px; }
+.cost-scroll table { font-size: .91rem; font-variant-numeric: tabular-nums; }
+.cost-scroll tbody th { width: auto; }
+.cost-scroll :is(th,td) { text-align: right; padding: 12px 10px; white-space: nowrap; }
+.cost-scroll tr > :first-child { text-align: left; }
+.cost-scroll td:last-child { color: var(--accent); font-weight: 620; }
+.context-cost small { display: block; font-size: .84rem; line-height: 1.55; color: var(--muted); }
+@media (max-width: 700px) {
+  #main .context-cost { padding: 15px 12px; }
+  .context-controls button { font-size: .84rem; padding: 7px 8px; }
+  .cost-scroll table { display: flex; font-size: .84rem; }
+  .cost-scroll :is(thead,tbody) { display: flex; flex: auto; }
+  .cost-scroll tr { display: flex; flex-direction: column; flex: auto; }
+  .cost-scroll :is(th,td), .cost-scroll tbody tr:last-child > * {
+    font-size: .82rem;
+    padding: 9px 5px;
+    border-bottom: 1px solid var(--line);
+  }
+  .cost-scroll tr > :last-child { border-bottom: 0; }
+  .cost-scroll thead th { text-align: left; }
+  .cost-scroll tbody th:first-child { text-align: right; }
+}

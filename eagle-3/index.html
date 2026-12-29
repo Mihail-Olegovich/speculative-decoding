@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ru" data-design="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/cuda.svg">
+<link rel="preload" href="../assets/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>Глава 4. EAGLE-3 · Спекулятивный декодинг · CUDA out of memory</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/visual-chapter.css">
+  <link rel="stylesheet" href="../assets/book6.css?v=9">
+  <link rel="stylesheet" href="../assets/eagle3.css">
+  <link rel="stylesheet" href="../assets/theme.css">
+  <link rel="stylesheet" href="../assets/book-layout.css?v=28">
+  <script type="module" src="../assets/reader.js?v=47"></script>
+  <script type="module" src="../assets/eagle3.js"></script>
+<link rel="stylesheet" href="../assets/design.css"><link rel="stylesheet" href="../assets/paper.css"><script src="../assets/mode.js?v=47"></script><script type="module" src="../assets/edition.js?v=47"></script><link rel="stylesheet" href="../assets/reading.css?v=48"></head>
+<body>
+<header class="topbar">
+  <button class="menu-toggle" type="button" aria-label="Оглавление" aria-expanded="false" aria-controls="book-navigation" title="Оглавление"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/></svg></button>
+  <a class="wordmark" href="../" aria-label="CUDA out of memory — начало книги"><img src="../assets/cuda.svg" alt="" width="42" height="35"><span>CUDA out of memory</span></a>
+</header>
+<a class="skip-link" href="#main">К содержанию</a>
+<aside class="sidebar" id="book-navigation">
+
+  <nav class="page-nav" aria-label="Главы книги">
+    <a href="../">Основная идея</a>
+    <a href="../eagle/">EAGLE-1</a>
+    <a href="../eagle-2/">EAGLE-2</a>
+    <a href="../eagle-3/" aria-current="page">EAGLE-3</a>
+    <a href="../dflash/">DFlash</a>
+    <a href="../dflash-2/">DFlash‑2</a>
+    <a href="../dspark/">DSpark</a>
+    <a href="../lookup/">N‑gram и Suffix</a>
+    <a href="../practice/">Практические советы по обучению draft моделей</a>
+  </nav>
+  <nav class="toc" aria-label="На этой странице">
+    <a href="#feature-loss">Почему первый токен стали принимать чаще, а второй — реже</a>
+    <a href="#inference">От признаков основной модели к двум черновым токенам</a>
+    <a href="#training">Как обучить второй и третий шаг</a>
+    <a href="#sources">Источники</a>
+  </nav>
+</aside>
+<div class="page-shell">
+
+<main id="main">
+<header class="chapter-hero">
+  <h1>Глава 4. EAGLE-3</h1>
+  <p class="hero-lead">Первый токен черновик предлагает по признакам основной модели. На втором шаге ему уже приходится опираться на собственный выход. В EAGLE-3 оба случая включили в обучение.</p>
+</header>
+<section class="book-section" id="feature-loss">
+  <h2>Почему первый токен стали принимать чаще, а второй — реже</h2>
+  <p>Авторы попробовали обучить черновик EAGLE-1 на большем объёме данных, но ускорение выросло лишь немного.</p>
+  <p>В EAGLE-1 черновик предсказывает скрытое состояние последнего слоя основной модели. В лоссе есть два слагаемых. <strong>Лосс по признакам</strong> (Smooth L1) сравнивает предсказанное скрытое состояние с тем, которое основная модель вычислила на той же позиции. Для <strong>лосса по токенам</strong> оба состояния пропускают через одну и ту же LM head и softmax. Затем <i>cross-entropy</i> сравнивает два распределения следующего токена. <a class="cite" href="https://arxiv.org/html/2401.15077v2#S3.SS2" target="_blank" rel="noopener noreferrer">Обучение EAGLE-1, § 3.2</a></p>
+  <p>При проверке черновика нас интересует, примет ли основная модель предложенный токен. Поэтому авторы убрали лосс по признакам, оставили лосс по токенам и повторили эксперимент с бо́льшим объёмом данных. Первый черновой токен действительно стали принимать чаще. Но если первый токен был принят, вероятность принять и второй резко упала. <a class="cite" href="https://arxiv.org/html/2503.01840v3#S1.F4" target="_blank" rel="noopener noreferrer">Эксперимент, рис. 4</a></p>
+  <p>Разберём это на примере «How can I do it». Чтобы предложить «do», черновик получает признаки основной модели и уже выбранное «I». Если распределение после LM head близко к распределению учителя, лосс по токенам мал. При этом само скрытое состояние черновика может сильно отличаться от состояния учителя. Трудность возникает на следующем шаге. Чтобы предложить «it», черновик подаёт этот выход себе на вход, а при обучении на этом месте получал признак учителя.</p>
+  <p>В EAGLE-3 авторы воспроизвели эту последовательность при обучении. Черновик делает первый прогноз, получает собственное состояние и учится по нему делать второй прогноз. Так лосс по токенам учитывает и то, насколько хорошо черновик продолжает начатую им фразу. Авторы называют этот приём <i>training-time test</i>.</p>
+</section>
+<section class="book-section" id="inference">
+  <h2>От признаков основной модели к двум черновым токенам</h2>
+  <p>Возьмём пример из статьи. Основная модель прочитала «How can» и выбрала «I». Для «How» и «can» уже вычислены скрытые состояния во всех слоях. Для «I» пока известен только сам токен. На рисунке 5 этот проход показан слева, объединение признаков — в центре, а три шага черновика — справа. Вычисления в обоих столбцах идут снизу вверх.</p>
+  <figure class="e3-figure" id="inference-demo">
+    <figcaption>Как из «How can» получается черновик «do it» · рис. 5</figcaption>
+    <div class="e3-steps" role="group" aria-label="Этап инференса" hidden></div>
+    <div class="pipeline-scroll" tabindex="0" aria-label="Схема инференса по рисунку 5">
+    <svg class="inference-map" viewBox="0 0 760 540" role="img" aria-labelledby="pipeline-title pipeline-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="pipeline-title">Инференс EAGLE-3 по рисунку 5</title>
+      <desc id="pipeline-desc">Слева две позиции проходят через слои основной модели. В центре признаки трёх уровней объединяются отдельно для каждой позиции. Справа черновик последовательно использует эти признаки и собственные состояния.</desc>
+      <defs><marker id="pipeline-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#667f87" d="M0 0 L8 4 L0 8 Z"/></marker></defs>
+      <rect x="8" y="32" width="205" height="496" rx="5" class="panel"/>
+      <text x="110.5" y="17" class="panel-label">Основная модель</text>
+      <rect x="224" y="32" width="202" height="496" rx="5" class="panel"/>
+      <text x="325.0" y="17" class="panel-label">Объединение</text>
+      <rect x="442" y="32" width="310" height="496" rx="5" class="panel"/>
+      <text x="597.0" y="17" class="panel-label">Черновая модель</text>
+      <g data-appear="0">
+      <rect x="45" y="483" width="54" height="24" rx="5" class="token"/>
+      <text x="72.0" y="495.0" class="">How</text>
+      <path class="wire" d="M72 483 V471" marker-end="url(#pipeline-tip)"/>
+      <rect x="124" y="483" width="54" height="24" rx="5" class="token"/>
+      <text x="151.0" y="495.0" class="">can</text>
+      <path class="wire" d="M151 483 V471" marker-end="url(#pipeline-tip)"/>
+      <rect x="38" y="445" width="146" height="25" rx="5" class="teacher-op"/>
+      <text x="111.0" y="457.5" class="">Embedding</text>
+      </g>
+      <g data-appear="1">
+      <path class="wire" d="M72 445 V430" marker-end="url(#pipeline-tip)"/>
+      <path class="wire" d="M151 445 V430" marker-end="url(#pipeline-tip)"/>
+      <rect x="38" y="405" width="146" height="24" rx="5" class="teacher-op"/>
+      <text x="111.0" y="417.0" class="">Блоки декодера</text>
+      <path class="wire" d="M72 405 V390" marker-end="url(#pipeline-tip)"/>
+      <rect x="43" y="365" width="58" height="24" rx="5" class="low"/>
+      <text x="72.0" y="375.7" class="feature-label">l<tspan dy="3" font-size="10">How</tspan></text>
+      <path class="wire" d="M151 405 V390" marker-end="url(#pipeline-tip)"/>
+      <rect x="122" y="365" width="58" height="24" rx="5" class="low"/>
+      <text x="151.0" y="375.7" class="feature-label">l<tspan dy="3" font-size="10">can</tspan></text>
+      </g>
+      <g data-appear="2">
+      <path class="wire" d="M72 365 V343" marker-end="url(#pipeline-tip)"/>
+      <path class="wire" d="M151 365 V343" marker-end="url(#pipeline-tip)"/>
+      <rect x="38" y="318" width="146" height="24" rx="5" class="teacher-op"/>
+      <text x="111.0" y="330.0" class="">Блоки декодера</text>
+      <path class="wire" d="M72 318 V303" marker-end="url(#pipeline-tip)"/>
+      <rect x="43" y="278" width="58" height="24" rx="5" class="mid"/>
+      <text x="72.0" y="288.7" class="feature-label">m<tspan dy="3" font-size="10">How</tspan></text>
+      <path class="wire" d="M151 318 V303" marker-end="url(#pipeline-tip)"/>
+      <rect x="122" y="278" width="58" height="24" rx="5" class="mid"/>
+      <text x="151.0" y="288.7" class="feature-label">m<tspan dy="3" font-size="10">can</tspan></text>
+      </g>
+      <g data-appear="3">
+      <path class="wire" d="M72 278 V256" marker-end="url(#pipeline-tip)"/>
+      <path class="wire" d="M151 278 V256" marker-end="url(#pipeline-tip)"/>
+      <rect x="38" y="231" width="146" height="24" rx="5" class="teacher-op"/>
+      <text x="111.0" y="243.0" class="">Блоки декодера</text>
+      <path class="wire" d="M72 231 V216" marker-end="url(#pipeline-tip)"/>
+      <rect x="43" y="191" width="58" height="24" rx="5" class="high"/>
+      <text x="72.0" y="201.7" class="feature-label">h<tspan dy="3" font-size="10">How</tspan></text>
+      <path class="wire" d="M151 231 V216" marker-end="url(#pipeline-tip)"/>
+      <rect x="122" y="191" width="58" height="24" rx="5" class="high"/>
+      <text x="151.0" y="201.7" class="feature-label">h<tspan dy="3" font-size="10">can</tspan></text>
+      <path class="wire" d="M72 191 V167" marker-end="url(#pipeline-tip)"/>
+      <path class="wire" d="M151 191 V167" marker-end="url(#pipeline-tip)"/>
+      <rect x="38" y="142" width="146" height="24" rx="5" class="teacher-op"/>
+      <text x="111.0" y="154.0" class="">Блоки декодера</text>
+      <path class="wire" d="M151 142 V128" marker-end="url(#pipeline-tip)"/>
+      <rect x="38" y="103" width="146" height="24" rx="5" class="teacher-op"/>
+      <text x="111.0" y="115.0" class="">LM head</text>
+      <path class="wire" d="M151 103 V84" marker-end="url(#pipeline-tip)"/>
+      <rect x="124" y="59" width="54" height="24" rx="5" class="token"/>
+      <text x="151.0" y="71.0" class="">I</text>
+      </g>
+      <g data-appear="4">
+      <text x="331" y="152" class="panel-label">Concat</text>
+      <path class="wire" d="M181 377 H220 V240 H262" marker-end="url(#pipeline-tip)"/>
+      <rect x="266" y="228" width="59" height="24" rx="5" class="low"/>
+      <text x="295.5" y="238.7" class="feature-label">l<tspan dy="3" font-size="10">How</tspan></text>
+      <rect x="335" y="228" width="59" height="24" rx="5" class="low"/>
+      <text x="364.5" y="238.7" class="feature-label">l<tspan dy="3" font-size="10">can</tspan></text>
+      <path class="wire" d="M181 290 H214 V211 H262" marker-end="url(#pipeline-tip)"/>
+      <rect x="266" y="199" width="59" height="24" rx="5" class="mid"/>
+      <text x="295.5" y="209.7" class="feature-label">m<tspan dy="3" font-size="10">How</tspan></text>
+      <rect x="335" y="199" width="59" height="24" rx="5" class="mid"/>
+      <text x="364.5" y="209.7" class="feature-label">m<tspan dy="3" font-size="10">can</tspan></text>
+      <path class="wire" d="M181 203 H208 V182 H262" marker-end="url(#pipeline-tip)"/>
+      <rect x="266" y="170" width="59" height="24" rx="5" class="high"/>
+      <text x="295.5" y="180.7" class="feature-label">h<tspan dy="3" font-size="10">How</tspan></text>
+      <rect x="335" y="170" width="59" height="24" rx="5" class="high"/>
+      <text x="364.5" y="180.7" class="feature-label">h<tspan dy="3" font-size="10">can</tspan></text>
+      <path class="wire" d="M295 253 V273" marker-end="url(#pipeline-tip)"/>
+      <path class="wire" d="M365 253 V273" marker-end="url(#pipeline-tip)"/>
+      <rect x="265" y="276" width="131" height="30" rx="5" class="fusion"/>
+      <text x="330.5" y="291.0" class="">FC · 3d → d</text>
+      <path class="wire" d="M295 307 V325" marker-end="url(#pipeline-tip)"/>
+      <rect x="266" y="328" width="58" height="25" rx="5" class="fusion"/>
+      <text x="295.0" y="339.2" class="feature-label">g<tspan dy="3" font-size="10">How</tspan></text>
+      <path class="wire" d="M365 307 V325" marker-end="url(#pipeline-tip)"/>
+      <rect x="336" y="328" width="58" height="25" rx="5" class="fusion"/>
+      <text x="365.0" y="339.2" class="feature-label">g<tspan dy="3" font-size="10">can</tspan></text>
+      </g>
+      <g data-appear="5">
+      <path class="wire" d="M295 355 V481 H470" marker-end="url(#pipeline-tip)"/>
+      <path class="wire" d="M365 355 V521 H529 V481 H533" marker-end="url(#pipeline-tip)"/>
+      <text x="707" y="503" class="stage-label">Шаг 1</text>
+      <rect x="472" y="468" width="53" height="21" rx="5" class="fusion"/>
+      <text x="498.5" y="477.2" class="feature-label">g<tspan dy="3" font-size="10">How</tspan></text>
+      <rect x="472" y="493" width="53" height="21" rx="5" class="embed"/>
+      <text x="498.5" y="502.2" class="feature-label">e<tspan dy="3" font-size="10">can</tspan></text>
+      <rect x="535" y="468" width="53" height="21" rx="5" class="fusion"/>
+      <text x="561.5" y="477.2" class="feature-label">g<tspan dy="3" font-size="10">can</tspan></text>
+      <rect x="535" y="493" width="53" height="21" rx="5" class="embed"/>
+      <text x="561.5" y="502.2" class="feature-label">e<tspan dy="3" font-size="10">I</tspan></text>
+      <path class="wire" d="M561 467 V462" marker-end="url(#pipeline-tip)"/>
+      <rect x="477" y="438" width="218" height="23" rx="5" class="draft-op"/>
+      <text x="586.0" y="449.5" class="">FC · 2d → d</text>
+      <path class="wire" d="M586 438 V430" marker-end="url(#pipeline-tip)"/>
+      <rect x="477" y="406" width="218" height="23" rx="5" class="draft-op"/>
+      <text x="586.0" y="417.5" class="">Блок декодера</text>
+      <path class="wire" d="M498 406 V399" marker-end="url(#pipeline-tip)"/>
+      <rect x="473" y="378" width="50" height="20" rx="5" class="own"/>
+      <text x="498.0" y="386.7" class="feature-label">a<tspan dy="3" font-size="10">can</tspan></text>
+      <path class="wire" d="M561 406 V399" marker-end="url(#pipeline-tip)"/>
+      <rect x="536" y="378" width="50" height="20" rx="5" class="own"/>
+      <text x="561.0" y="386.7" class="feature-label">a<tspan dy="3" font-size="10">I</tspan></text>
+      <path class="wire" d="M561 378 V369" marker-end="url(#pipeline-tip)"/>
+      <rect x="521" y="347" width="80" height="21" rx="5" class="draft-op"/>
+      <text x="561.0" y="357.5" class="">LM head</text>
+      <path class="wire" d="M561 347 V340" marker-end="url(#pipeline-tip)"/>
+      <rect x="538" y="317" width="46" height="22" rx="5" class="token"/>
+      <text x="561.0" y="328.0" class="">do</text>
+      </g>
+      <g data-appear="6">
+      <path class="wire" d="M584 328 H624 V318" marker-end="url(#pipeline-tip)"/>
+      <path class="wire" d="M587 389 H740 V280 H653" marker-end="url(#pipeline-tip)"/>
+      <text x="707" y="305" class="stage-label">Шаг 2</text>
+      <rect x="472" y="270" width="53" height="21" rx="5" class="fusion"/>
+      <text x="498.5" y="279.2" class="feature-label">g<tspan dy="3" font-size="10">How</tspan></text>
+      <rect x="472" y="295" width="53" height="21" rx="5" class="embed"/>
+      <text x="498.5" y="304.2" class="feature-label">e<tspan dy="3" font-size="10">can</tspan></text>
+      <rect x="535" y="270" width="53" height="21" rx="5" class="fusion"/>
+      <text x="561.5" y="279.2" class="feature-label">g<tspan dy="3" font-size="10">can</tspan></text>
+      <rect x="535" y="295" width="53" height="21" rx="5" class="embed"/>
+      <text x="561.5" y="304.2" class="feature-label">e<tspan dy="3" font-size="10">I</tspan></text>
+      <rect x="598" y="270" width="53" height="21" rx="5" class="own"/>
+      <text x="624.5" y="279.2" class="feature-label">a<tspan dy="3" font-size="10">I</tspan></text>
+      <rect x="598" y="295" width="53" height="21" rx="5" class="embed"/>
+      <text x="624.5" y="304.2" class="feature-label">e<tspan dy="3" font-size="10">do</tspan></text>
+      <path class="wire" d="M586 269 V264" marker-end="url(#pipeline-tip)"/>
+      <rect x="477" y="240" width="218" height="23" rx="5" class="draft-op"/>
+      <text x="586.0" y="251.5" class="">FC · 2d → d</text>
+      <path class="wire" d="M586 240 V232" marker-end="url(#pipeline-tip)"/>
+      <rect x="477" y="208" width="218" height="23" rx="5" class="draft-op"/>
+      <text x="586.0" y="219.5" class="">Блок декодера</text>
+      <path class="wire" d="M498 208 V201" marker-end="url(#pipeline-tip)"/>
+      <rect x="473" y="180" width="50" height="20" rx="5" class="own"/>
+      <text x="498.0" y="188.7" class="feature-label">a<tspan dy="3" font-size="10">can</tspan></text>
+      <path class="wire" d="M561 208 V201" marker-end="url(#pipeline-tip)"/>
+      <rect x="536" y="180" width="50" height="20" rx="5" class="own"/>
+      <text x="561.0" y="188.7" class="feature-label">a<tspan dy="3" font-size="10">I</tspan></text>
+      <path class="wire" d="M624 208 V201" marker-end="url(#pipeline-tip)"/>
+      <rect x="599" y="180" width="50" height="20" rx="5" class="own"/>
+      <text x="624.0" y="188.7" class="feature-label">a<tspan dy="3" font-size="10">do</tspan></text>
+      <path class="wire" d="M624 180 V171" marker-end="url(#pipeline-tip)"/>
+      <rect x="584" y="149" width="80" height="21" rx="5" class="draft-op"/>
+      <text x="624.0" y="159.5" class="">LM head</text>
+      <path class="wire" d="M624 149 V142" marker-end="url(#pipeline-tip)"/>
+      <rect x="601" y="119" width="46" height="22" rx="5" class="token"/>
+      <text x="624.0" y="130.0" class="">it</text>
+      </g>
+      <g data-appear="7">
+      <path class="wire" d="M647 130 H687 V121" marker-end="url(#pipeline-tip)"/>
+      <path class="wire" d="M650 190 H740 V83 H715" marker-end="url(#pipeline-tip)"/>
+      <rect x="472" y="73" width="53" height="21" rx="5" class="fusion"/>
+      <text x="498.5" y="82.2" class="feature-label">g<tspan dy="3" font-size="10">How</tspan></text>
+      <rect x="472" y="98" width="53" height="21" rx="5" class="embed"/>
+      <text x="498.5" y="107.2" class="feature-label">e<tspan dy="3" font-size="10">can</tspan></text>
+      <rect x="535" y="73" width="53" height="21" rx="5" class="fusion"/>
+      <text x="561.5" y="82.2" class="feature-label">g<tspan dy="3" font-size="10">can</tspan></text>
+      <rect x="535" y="98" width="53" height="21" rx="5" class="embed"/>
+      <text x="561.5" y="107.2" class="feature-label">e<tspan dy="3" font-size="10">I</tspan></text>
+      <rect x="598" y="73" width="53" height="21" rx="5" class="own"/>
+      <text x="624.5" y="82.2" class="feature-label">a<tspan dy="3" font-size="10">I</tspan></text>
+      <rect x="598" y="98" width="53" height="21" rx="5" class="embed"/>
+      <text x="624.5" y="107.2" class="feature-label">e<tspan dy="3" font-size="10">do</tspan></text>
+      <rect x="661" y="73" width="53" height="21" rx="5" class="own"/>
+      <text x="687.5" y="82.2" class="feature-label">a<tspan dy="3" font-size="10">do</tspan></text>
+      <rect x="661" y="98" width="53" height="21" rx="5" class="embed"/>
+      <text x="687.5" y="107.2" class="feature-label">e<tspan dy="3" font-size="10">it</tspan></text>
+      <text x="493" y="56" class="stage-label">Шаг 3</text>
+      <path class="wire" d="M687 73 V58" marker-end="url(#pipeline-tip)"/>
+      <text x="687" y="43" class="panel-label">…</text>
+      </g>
+    </svg>
+    </div>
+    <div class="e3-caption" aria-live="polite"><h3>Префикс «How can»</h3><p>У каждой позиции свой эмбеддинг. Обе позиции проходят через одни и те же слои основной модели.</p></div>
+  </figure>
+  <p>Рассмотрим первое объединение на схеме. Для каждой обработанной позиции черновик берёт по вектору из трёх слоёв основной модели. Эти векторы описывают один и тот же префикс на разной глубине. Линейный слой учится сочетать их так, чтобы по полученному признаку можно было строить продолжение на несколько шагов вперёд.</p>
+  <div class="math-example"><div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>g</mi><mi>i</mi></msub><mo>=</mo><msub><mrow><mi mathvariant="normal">FC</mi><mo>⁡</mo></mrow><mrow><mi mathvariant="normal">f</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">n</mi></mrow></msub><mtext> ⁣</mtext><mrow><mo fence="true">(</mo><mo stretchy="false">[</mo><msub><mi>l</mi><mi>i</mi></msub><mo separator="true">;</mo><msub><mi>m</mi><mi>i</mi></msub><mo separator="true">;</mo><msub><mi>h</mi><mi>i</mi></msub><mo stretchy="false">]</mo><mo fence="true">)</mo></mrow></mrow><annotation encoding="application/x-tex">g_i=\operatorname{FC}_{\rm fusion}\!\left([l_i;m_i;h_i]\right)</annotation></semantics></math></span></div>
+    <p>Для позиции «can» в скобках стоят нижний, средний и верхний векторы после «How can». Если ширина каждого равна 4096, после конкатенации ширина вектора равна 12 288. Проекция FC возвращает ширину 4096. Результат <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi mathvariant="normal">c</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">n</mi></mrow></msub></mrow><annotation encoding="application/x-tex">g_{\mathrm{can}}</annotation></semantics></math></span> вместе с эмбеддингом выбранного «I» поступает на первый шаг черновика. <a class="cite" href="https://arxiv.org/html/2503.01840v3#S3.SS1" target="_blank" rel="noopener noreferrer">Схема инференса, § 3.1 и рис. 5</a></p>
+  </div>
+</section>
+<section class="book-section" id="training">
+  <h2>Как обучить второй и третий шаг</h2>
+  <p>На первом проходе учебного примера черновик получает признаки учителя. На имитационном шаге он получает собственный выход предыдущего прохода и снова вычисляет распределение следующего токена. Ошибка по токенам учитывается и на этих шагах. Так черновик учится продолжать фразу даже тогда, когда в её конце уже несколько его собственных состояний.</p>
+  <p>Из одной строки «How can I» можно одновременно начать три продолжения. После «How» черновик предлагает «are», после «How can» — «we», после «How can I» — «do». Если записать эти три результата подряд, получится «are we do», хотя в примере они принадлежат трём разным фразам. Маска внимания указывает, какие позиции входят в историю каждой фразы.</p>
+  <figure class="e3-figure" id="mask-demo">
+    <figcaption>Какие токены видит каждая строка внимания</figcaption>
+    <div class="e3-steps" role="group" aria-label="Шаг обучения" hidden></div>
+    <div class="mask-content" hidden>
+      <p class="matrix-key">Строка — запрос (query), столбец — ключ (key). Галочка разрешает внимание. Выберите слово слева, чтобы проследить его контекст.</p>
+      <div class="matrix-scroll"><table class="e3-matrix" aria-label="Маска внимания"></table></div>
+      <div class="mask-path" aria-live="polite"><small>Контекст выбранной строки</small><div></div></div>
+    </div>
+    <div class="e3-caption" aria-live="polite"><h3>Обычный шаг</h3><p>Для исходного текста доступен префикс до текущей позиции включительно. Каждый имитационный шаг добавляет отдельную группу ключей и одну доступную позицию в ней для каждой строки.</p></div>
+  </figure>
+  <p>На последнем шаге строка «help» видит «How can we help». В первом блоке ей доступны два слова исходного текста. В каждом новом блоке — по одному слову своей ветви. Отсюда треугольник в блоке исходных ключей и диагональ в каждом блоке черновых. Для такой диагонали достаточно скалярных произведений соответствующих пар запроса и ключа. <a class="cite" href="https://arxiv.org/html/2503.01840v3#S3.SS2" target="_blank" rel="noopener noreferrer">Маски обучения, § 3.2 и рис. 6</a></p>
+</section>
+<section class="book-section sources" id="sources">
+  <h2>Источники</h2>
+  <ol>
+    <li><a href="https://proceedings.neurips.cc/paper_files/paper/2025/hash/c7b5a35ea98b62512a869c19ea7b03cb-Abstract-Conference.html" target="_blank" rel="noopener noreferrer"><strong>EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test</strong><span>Li et al. · NeurIPS 2025</span></a></li>
+    <li><a href="https://github.com/SafeAILab/EAGLE" target="_blank" rel="noopener noreferrer"><strong>SafeAILab/EAGLE</strong><span>Реализация авторов</span></a></li>
+    <li><a href="https://huggingface.co/yuhuili/EAGLE3-LLaMA3.1-Instruct-8B" target="_blank" rel="noopener noreferrer"><strong>EAGLE3-LLaMA3.1-Instruct-8B</strong><span>Чекпоинт черновика для LLaMA 3.1 Instruct 8B</span></a></li>
+  </ol>
+</section>
+<footer class="chapter-footer"><a class="prev" href="../eagle-2/"><span>Предыдущая глава</span>EAGLE-2</a><a class="next" href="../dflash/"><span>Следующая глава</span>DFlash</a></footer>
+</main></div></body></html>

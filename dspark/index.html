@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru" data-design="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/cuda.svg">
+<link rel="preload" href="../assets/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>Глава 7. DSpark · Спекулятивный декодинг · CUDA out of memory</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/visual-chapter.css">
+  <link rel="stylesheet" href="../assets/book6.css?v=9">
+  <link rel="stylesheet" href="../assets/dspark.css">
+  <link rel="stylesheet" href="../assets/theme.css">
+  <link rel="stylesheet" href="../assets/book-layout.css?v=28">
+  <script type="module" src="../assets/reader.js?v=47"></script>
+  <script type="module" src="../assets/dspark.js?v=47"></script>
+<link rel="stylesheet" href="../assets/design.css"><link rel="stylesheet" href="../assets/paper.css"><script src="../assets/mode.js?v=47"></script><script type="module" src="../assets/edition.js?v=47"></script><link rel="stylesheet" href="../assets/reading.css?v=48"></head>
+<body>
+<header class="topbar">
+  <button class="menu-toggle" type="button" aria-label="Оглавление" aria-expanded="false" aria-controls="book-navigation" title="Оглавление"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/></svg></button>
+  <a class="wordmark" href="../" aria-label="CUDA out of memory — начало книги"><img src="../assets/cuda.svg" alt="" width="42" height="35"><span>CUDA out of memory</span></a>
+</header>
+<a class="skip-link" href="#main">К содержанию</a>
+<aside class="sidebar" id="book-navigation">
+
+  <nav class="page-nav" aria-label="Главы книги">
+    <a href="../">Основная идея</a>
+    <a href="../eagle/">EAGLE-1</a>
+    <a href="../eagle-2/">EAGLE-2</a>
+    <a href="../eagle-3/">EAGLE-3</a>
+    <a href="../dflash/">DFlash</a>
+    <a href="../dflash-2/">DFlash‑2</a>
+    <a href="../dspark/" aria-current="page">DSpark</a>
+    <a href="../lookup/">N‑gram и Suffix</a>
+    <a href="../practice/">Практические советы по обучению draft моделей</a>
+  </nav>
+  <nav class="toc" aria-label="На этой странице">
+    <a href="#generation">Один параллельный проход и последовательная поправка</a>
+    <a href="#comparison">Чем DSpark отличается от селектора DFlash‑2</a>
+    <a href="#confidence">Как confidence head оценивает принятие</a>
+    <a href="#scheduler">Как планировщик распределяет бюджет проверки</a>
+    <a href="#training">Что входит в лосс</a>
+    <a href="#vllm">Что делает vLLM при запуске</a>
+    <a href="#sources">Источники</a>
+  </nav>
+</aside>
+<div class="page-shell">
+
+<main id="main">
+<header class="chapter-hero">
+  <h1>Глава 7. DSpark</h1>
+  <p class="hero-lead">DSpark вычисляет базовые логиты всего блока за один проход DFlash. Затем небольшая последовательная голова уточняет каждый прогноз с учётом уже выбранных токенов. Confidence head оценивает шансы принятия. Планировщик использует эти оценки, чтобы выбрать длину проверки для каждого запроса.</p>
+</header>
+<section class="book-section" id="generation">
+  <h2>Один параллельный проход и последовательная поправка</h2>
+  <p>Пусть после «Sure» возможны продолжения «of course» и «no problem». Параллельный черновик может выбрать на первой позиции «of», а на второй — «problem». Оба токена по отдельности подходят контексту, но их сочетание маловероятно. DSpark сначала вычисляет базовые логиты обеих позиций, а затем корректирует второй прогноз с учётом первого выбранного токена.</p>
+  <p>Авторы сдвигают выходы DFlash на одну позицию. Для двух кандидатов на вход идут якорь «Sure» и одна маска. Из состояния якоря получают первые логиты, из состояния маски — вторые. В общем случае для <math class="symbol"><mi>n</mi></math> кандидатов достаточно якоря и <math class="symbol"><mi>n</mi></math> − 1 масок.</p>
+  <figure class="ds-figure" id="markov-demo">
+    <figcaption>Как первый токен меняет прогноз второго</figcaption>
+    <div class="ds-flow">
+      <div class="ds-flow-stage">
+        <h3>Один проход DFlash</h3>
+        <div class="ds-positions">
+          <div><span class="ds-token ds-anchor">Sure</span><span class="ds-down" aria-hidden="true">↓</span><small>Логиты позиции 1</small></div>
+          <div><span class="ds-token ds-mask">[MASK]</span><span class="ds-down" aria-hidden="true">↓</span><small>Логиты позиции 2</small></div>
+        </div>
+      </div>
+      <div class="ds-flow-stage">
+        <h3>Выбор слева направо</h3>
+        <div class="ds-positions" aria-label="Пример выбранной цепочки">
+          <div><span class="ds-token" data-first>of</span><small>Выбран на позиции 1</small></div>
+          <div><span class="ds-token ds-selected" data-second>course</span><small>Выбран после поправки</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="ds-controls" role="group" aria-label="Первый выбранный токен" hidden>
+      <span>На позиции 1 выбрали</span>
+      <button type="button" aria-pressed="true" data-predecessor="of">of</button>
+      <button type="button" aria-pressed="false" data-predecessor="no">no</button>
+    </div>
+    <div class="ds-pan table-frame" tabindex="0" aria-label="Логиты второй позиции">
+      <table class="ds-table ds-logits">
+        <thead><tr><th scope="col">Кандидат</th><th scope="col">Базовый логит</th><th scope="col">Поправка</th><th scope="col">Итоговый логит</th></tr></thead>
+        <tbody>
+          <tr data-candidate="course" class="ds-winner"><th scope="row">course</th><td data-label="Базовый логит">2,4</td><td data-label="Поправка">+0,8</td><td data-label="Итоговый логит">3,2</td></tr>
+          <tr data-candidate="problem"><th scope="row">problem</th><td data-label="Базовый логит">2,6</td><td data-label="Поправка">−0,5</td><td data-label="Итоговый логит">2,1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="ds-caption" aria-live="polite">После «of» выше логит «course». В примере показаны два токена словаря и условные логиты.</p>
+  </figure>
+  <div class="math-example">
+    <div class="equation"><math display="block"><semantics><mrow>
+      <msub><mi>z</mi><mi>k</mi></msub><mo>=</mo><msub><mi>U</mi><mi>k</mi></msub><mo>+</mo>
+      <msub><mi>W</mi><mn>1</mn></msub><mo>[</mo><msub><mi>x</mi><mrow><mi>k</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>]</mo><msub><mi>W</mi><mn>2</mn></msub>
+    </mrow><annotation encoding="application/x-tex">z_k=U_k+W_1[x_{k-1}]W_2</annotation></semantics></math></div>
+    <p><math class="symbol"><msub><mi>U</mi><mi>k</mi></msub></math> — уже вычисленные логиты позиции, <math class="symbol"><msub><mi>z</mi><mi>k</mi></msub></math> — логиты после поправки. Например, для второй позиции <math class="symbol"><msub><mi>W</mi><mn>1</mn></msub></math> возвращает 256-мерный эмбеддинг выбранного «of». Умножение на <math class="symbol"><msub><mi>W</mi><mn>2</mn></msub></math> даёт по поправке на каждый токен словаря. В таблице к логиту «course» прибавляется 0,8, а из логита «problem» вычитается 0,5. После softmax черновик может сэмплировать токен из скорректированного распределения.</p>
+  </div>
+  <p>В примере мы поменяли только первый выбранный токен. Этого хватило, чтобы изменить порядок кандидатов на второй позиции. Модуль, который вычисляет эту поправку по предыдущему токену, авторы называют <i>Markov head</i>. Поэтому после «take a» и «write a» поправка будет одинаковой. Обе цепочки заканчиваются токеном «a». Базовые логиты уже учитывают контекст до начала блока.</p>
+  <p>Чтобы учесть и более ранние токены внутри блока, авторы попробовали голову с RNN. На каждом шаге она обновляет небольшое состояние, в котором хранит историю выбранных токенов. Для следующей поправки она использует это состояние вместе с эмбеддингом предыдущего токена и текущим состоянием черновика. RNN дал небольшой дополнительный выигрыш главным образом на длинных блоках. В основных экспериментах авторы оставили Markov head. <a class="cite" href="https://arxiv.org/html/2607.05147v1#S3.SS1" target="_blank" rel="noopener noreferrer">§ 3.1, формулы 4–6</a> · <a class="cite" href="https://arxiv.org/html/2607.05147v1#S4.SS3.SSS2" target="_blank" rel="noopener noreferrer">Сравнение голов</a></p>
+  <p>С каждым новым токеном добавляется один последовательный шаг — поправка к логитам и выбор токена. Параллельный черновик вычисляет базовые логиты всего блока заранее, за один проход.</p>
+</section>
+<section class="book-section" id="comparison">
+  <h2>Чем DSpark отличается от селектора DFlash‑2</h2>
+  <div class="ds-pan table-frame" tabindex="0" aria-label="Сравнение DFlash‑2 и DSpark">
+    <table class="ds-table ds-compare">
+      <thead><tr><th scope="col">Этап</th><th scope="col">DFlash‑2</th><th scope="col">DSpark</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Что оценивает</th><td data-label="DFlash‑2">Пары из top‑16 соседних позиций.</td><td data-label="DSpark">В формулировке статьи — все токены словаря после выбранного предшественника.</td></tr>
+        <tr><th scope="row">Что идёт последовательно</th><td data-label="DFlash‑2">Оценки пар готовы заранее. Селектор идёт по ним слева направо.</td><td data-label="DSpark">После выбора очередного токена голова вычисляет поправку для следующей позиции, затем черновик выбирает следующий токен.</td></tr>
+        <tr><th scope="row">Откуда берётся контекст поправки</th><td data-label="DFlash‑2">У каждого токена есть два обученных 256‑мерных вектора — для роли предшественника и для роли продолжения. Состояние черновика взвешивает первый вектор, а скалярное произведение со вторым показывает, насколько хорошо токены сочетаются в данном контексте.</td><td data-label="DSpark">Markov head использует предыдущий токен. RNN-вариант также получает состояние backbone и историю блока.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>В формулировке статьи DSpark может поднять токен даже за пределами исходного top‑16. Оба метода передают основной модели одну цепочку. В DSpark есть ещё одно решение перед проверкой — какую часть этой цепочки включить в батч. <a class="cite" href="https://inco.ai/blog/dflash2/#a-lightweight-path-selector" target="_blank" rel="noopener noreferrer">Селектор DFlash‑2</a> · <a class="cite" href="https://arxiv.org/html/2607.05147v1#S3.SS2" target="_blank" rel="noopener noreferrer">Проверка DSpark</a></p>
+</section>
+<section class="book-section" id="confidence">
+  <h2>Как confidence head оценивает принятие</h2>
+  <p>Голова оценивает вероятность принятия на позиции <math class="symbol"><mi>k</mi></math> при условии, что все предыдущие токены черновика приняты. Она может вычислить эту оценку до выборки токена <math class="symbol"><mi>k</mi></math>. На вход идут состояние черновика на этой позиции и Markov-эмбеддинг уже выбранного предыдущего токена.</p>
+  <div class="math-example">
+    <div class="equation"><math display="block"><semantics><mrow>
+      <msub><mi>c</mi><mi>k</mi></msub><mo>=</mo><mi>σ</mi><mo stretchy="false">(</mo><msup><mi>w</mi><mi>⊤</mi></msup><mo>[</mo><msub><mi>h</mi><mi>k</mi></msub><mo>;</mo>
+      <msub><mi>W</mi><mn>1</mn></msub><mo>[</mo><msub><mi>x</mi><mrow><mi>k</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>]</mo><mo>]</mo><mo stretchy="false">)</mo>
+    </mrow><annotation encoding="application/x-tex">c_k=\sigma(w^\top[h_k;W_1[x_{k-1}]])</annotation></semantics></math></div>
+    <p>Векторы конкатенируют. Один линейный слой с весами <math class="symbol"><mi>w</mi></math> сводит их к числу, а сигмоида переводит его в вероятность. Например, если на второй позиции линейный слой дал 1,39, то <math class="symbol"><msub><mi>c</mi><mn>2</mn></msub></math> ≈ 0,80. Это 80% при условии, что первый токен прошёл проверку.</p>
+  </div>
+  <p>Мягкую метку для обучения вычисляют по двум распределениям для одного и того же префикса. Для каждого токена берут меньшую из двух вероятностей, а затем суммируют по словарю. При <i>rejection sampling</i> эта сумма даёт ожидаемую долю принятых предложений на данной позиции.</p>
+  <div class="math-example">
+    <div class="equation"><math display="block"><semantics><mrow>
+      <msubsup><mi>c</mi><mi>k</mi><mo>∗</mo></msubsup><mo>=</mo><munder><mo>∑</mo><mi>v</mi></munder>
+      <mi mathvariant="normal">min</mi><mo stretchy="false">(</mo><msubsup><mi>p</mi><mi>k</mi><mi>d</mi></msubsup><mo stretchy="false">(</mo><mi>v</mi><mo stretchy="false">)</mo><mo>,</mo><msubsup><mi>p</mi><mi>k</mi><mi>t</mi></msubsup><mo stretchy="false">(</mo><mi>v</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo>
+    </mrow><annotation encoding="application/x-tex">c_k^*=\sum_v\min(p_k^d(v),p_k^t(v))</annotation></semantics></math></div>
+    <p>Пусть черновик даёт двум токенам 70% и 30%, а основная модель — 40% и 60%. Принятые предложения займут 40% для первого токена и 30% для второго. Мягкая метка равна 0,70. Ту же величину даёт единица минус <i>total variation distance</i>.</p>
+  </div>
+  <p>В экспериментах сырые оценки confidence head завышали вероятность принятия. Например, если позиции с оценкой 0,80 на практике проходят в 70% случаев, планировщик может отдать им слишком много места в батче. Авторы используют <i>Sequential Temperature Scaling</i> (STS). На отложенных данных они подбирают температуру для логита confidence head на каждой позиции слева направо. На позиции <math class="symbol"><mi>k</mi></math> температуры предыдущих позиций фиксированы, а новую выбирают по минимуму ECE (Expected Calibration Error) для вероятности принятия всего префикса длины <math class="symbol"><mi>k</mi></math>. ECE сравнивает предсказанные вероятности с фактической частотой принятия. <a class="cite" href="https://arxiv.org/html/2607.05147v1#S3.SS2.SSS1" target="_blank" rel="noopener noreferrer">Confidence head и STS, § 3.2.1</a></p>
+</section>
+<section class="book-section" id="scheduler">
+  <h2>Как планировщик распределяет бюджет проверки</h2>
+  <p>Чтобы принять третий черновой токен, основная модель должна принять и первые два. Его шанс пройти вместе со всем префиксом равен произведению трёх условных вероятностей. Каждый следующий множитель не больше единицы. Поэтому планировщик может сравнивать позиции всех активных запросов и брать их в порядке убывания, сохраняя непрерывный префикс каждого запроса.</p>
+  <div class="math-example">
+    <div class="equation relations"><math display="block"><semantics><mrow><msub><mi>a</mi><mrow><mi>r</mi><mo>,</mo><mi>j</mi></mrow></msub><mo>=</mo><munder><mo>∏</mo><mrow><mi>i</mi><mo>≤</mo><mi>j</mi></mrow></munder><msub><mi>c</mi><mrow><mi>r</mi><mo>,</mo><mi>i</mi></mrow></msub></mrow><annotation encoding="application/x-tex">a_{r,j}=\prod_{i\le j}c_{r,i}</annotation></semantics></math>
+<math display="block"><semantics><mrow><mi>Θ</mi><mo>=</mo><mi>τ</mi><mo>⋅</mo><mi mathvariant="normal">SPS</mi><mo stretchy="false">(</mo><mi>B</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\Theta=\tau\cdot\mathrm{SPS}(B)</annotation></semantics></math></div>
+    <p>У запроса A оценки 0,90, 0,80 и 0,50. Шансы принятия префиксов длины 1, 2 и 3 равны 0,90, 0,72 и 0,36. Добавление третьей позиции увеличивает ожидаемое число выходных токенов <math class="symbol"><mi>τ</mi></math> на 0,36. При этом основная модель обрабатывает на один токен больше. <math class="symbol"><mi>SPS</mi><mo stretchy="false">(</mo><mi>B</mi><mo stretchy="false">)</mo></math> — число шагов в секунду при батче из <math class="symbol"><mi>B</mi></math> токенов. Их произведение даёт ожидаемый throughput в токенах в секунду. <a class="cite" href="https://arxiv.org/html/2607.05147v1#alg1" target="_blank" rel="noopener noreferrer">Алгоритм 1</a></p>
+  </div>
+  <figure class="ds-figure" id="budget-demo">
+    <figcaption>Два запроса делят один батч</figcaption>
+    <div class="ds-controls" role="group" aria-label="Профиль стоимости проверки" hidden>
+      <button type="button" aria-pressed="false" data-profile="spare">Есть запас GPU</button>
+      <button type="button" aria-pressed="true" data-profile="busy">GPU под нагрузкой</button>
+    </div>
+    <p class="ds-legend"><strong>Оценки confidence head.</strong> Запрос A — 0,90 · 0,80 · 0,50. Запрос B — 0,80 · 0,40 · 0,50. В базовом шаге движок обрабатывает две позиции и получает по одному токену на запрос.</p>
+    <div class="ds-pan table-frame" tabindex="0" aria-label="Порядок добавления кандидатов">
+      <table class="ds-table ds-budget">
+        <thead><tr><th scope="col">Добавляем</th><th scope="col">Шанс принятия префикса</th><th scope="col">Токенов в батче</th><th scope="col">Шагов/с</th><th scope="col">Ожидаемо токенов/с</th></tr></thead>
+        <tbody><tr><th scope="row">Без черновика</th><td data-label="Шанс принятия префикса">—</td><td data-label="Токенов в батче">2</td><td data-label="Шагов/с">100</td><td data-label="Ожидаемо токенов/с">200</td></tr></tbody>
+      </table>
+    </div>
+    <p class="ds-caption" aria-live="polite">Начинаем с двух обязательных позиций, по одной на запрос. Значения профиля условные.</p>
+  </figure>
+</section>
+<section class="book-section" id="training">
+  <h2>Что входит в лосс</h2>
+  <p>Веса основной модели, общие эмбеддинги и LM head заморожены. Обучаются параллельный черновик, последовательная голова и confidence head. В итоговый лосс входят три слагаемых.</p>
+  <ul class="ds-loss">
+    <li><strong>Cross-entropy, вес 0,1.</strong> Черновик учится предсказывать следующий токен из обучающей последовательности.</li>
+    <li><strong>Distribution matching, вес 0,9.</strong> Штраф за L1-расхождение распределений черновика и основной модели. Чем меньше расхождение, тем выше ожидаемая доля принятых предложений.</li>
+    <li><strong>Binary cross-entropy, вес 1,0.</strong> Confidence head учится предсказывать мягкую метку принятия.</li>
+  </ul>
+  <p>Во всех трёх слагаемых первые позиции блока получают больший вес, как в DFlash. <a class="cite" href="https://arxiv.org/html/2607.05147v1#S3.SS3" target="_blank" rel="noopener noreferrer">Лосс и обучение, § 3.3</a></p>
+</section>
+<section class="book-section" id="vllm">
+  <h2>Что делает vLLM при запуске</h2>
+  <p>Для поддерживаемого чекпоинта DSpark с обученной confidence head включите <code>"enable_adaptive_verification": true</code> в <code>--speculative-config</code>. vLLM берёт оценки из головы чекпоинта. Отдельно запускать STS для такого чекпоинта не нужно. Если confidence head отсутствует, документирован запасной вариант с online-оценкой принятия по логитам черновика. <a class="cite" href="https://docs.vllm.ai/en/latest/features/speculative_decoding/adaptive_verification/#support" target="_blank" rel="noopener noreferrer">Поддержка в vLLM</a></p>
+  <p>При старте vLLM измеряет время драфтинга и проверки для разных размеров батча на синтетическом KV-контексте. В описанной командой vLLM реализации бюджет рассчитывают по оценкам предыдущего шага, а распределяют между запросами по текущим оценкам. <a class="cite" href="https://docs.vllm.ai/en/latest/features/speculative_decoding/adaptive_verification/#tuning-the-cost-profile" target="_blank" rel="noopener noreferrer">Стартовый профиль</a> · <a class="cite" href="https://github.com/vllm-project/vllm-project.github.io/blob/main/_posts/2026-08-14-dspark-adaptive-verification.md" target="_blank" rel="noopener noreferrer">Как vLLM выбирает бюджет</a></p>
+</section>
+<section class="book-section sources" id="sources"><h2>Источники</h2>
+  <ol>
+    <li><a href="https://arxiv.org/html/2607.05147v1" target="_blank" rel="noopener noreferrer"><strong>DSpark: Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation</strong><span>Оригинальная статья, arXiv v1</span></a></li>
+    <li><a href="https://github.com/deepseek-ai/DeepSpec" target="_blank" rel="noopener noreferrer"><strong>DeepSeek DeepSpec</strong><span>Код обучения и оценки</span></a></li>
+    <li><a href="https://huggingface.co/deepseek-ai/dspark_qwen3_8b_block7" target="_blank" rel="noopener noreferrer"><strong>DSpark для Qwen3‑8B</strong><span>Чекпоинт DeepSeek на Hugging Face</span></a></li>
+    <li><a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/adaptive_verification/" target="_blank" rel="noopener noreferrer"><strong>Adaptive Verification</strong><span>Документация vLLM</span></a></li>
+  </ol>
+</section>
+<footer class="chapter-footer"><a class="prev" href="../dflash-2/"><span>Предыдущая глава</span>DFlash-2</a><a class="next" href="../lookup/"><span>Следующая глава</span>N-gram и Suffix</a></footer>
+</main></div></body></html>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="108 136 410 338" fill="none">
+  <title>CUDA out of memory</title>
+  <style>
+    svg{color:#191919;--cut:#fff;--low:#444;--edge:#747474}
+    @media(prefers-color-scheme:dark){svg{color:#f4f4f4;--cut:#171717;--low:#d5d5d5;--edge:#999}}
+  </style>
+  <g fill="currentColor">
+    <path d="M285 259c5-23 23-37 19-60 8 19 14 35 21 60zm61 0c2-29 36-54 30-92-4-30 20-28 19 0-5 42 5 63 9 92zm85 0c6-18 17-34 25-52l12 52z"/>
+    <path fill="var(--cut)" d="m299 257 9-35 9 35zm67 0c3-20 15-37 16-65 3 28 8 45 12 65zm79 0 9-29 6 29z"/>
+    <rect x="117" y="256" width="390" height="192" rx="26"/>
+    <circle cx="222.5" cy="352" r="64" fill="var(--cut)"/>
+    <circle cx="222.5" cy="352" r="57" fill="var(--cut)" stroke="var(--low)" stroke-width="3"/>
+    <path d="M218 344l-35-29q-5 31 30 37zm12 3q20-31 44-10l-41 14zm-1 14q9 31-19 44l9-45z"/>
+    <circle cx="222.5" cy="352" r="14"/>
+    <path d="M362 316l34 34m0-34-34 34m56-34 34 34m0-34-34 34m-49 47q38-23 76 0" fill="none" stroke="var(--cut)" stroke-width="9" stroke-linecap="round"/>
+    <path fill="var(--cut)" d="M497 289q-16 32 0 35 16-3 0-35Z"/>
+    <rect x="186" y="435" width="193" height="29" rx="7" stroke="var(--cut)" stroke-width="5"/>
+  </g>
+</svg>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ru" data-design="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/cuda.svg">
+<link rel="preload" href="../assets/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>Глава 6. DFlash-2 · Спекулятивный декодинг · CUDA out of memory</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/visual-chapter.css">
+  <link rel="stylesheet" href="../assets/book6.css?v=9">
+  <link rel="stylesheet" href="../assets/dflash2.css">
+  <link rel="stylesheet" href="../assets/theme.css">
+  <link rel="stylesheet" href="../assets/book-layout.css?v=28">
+  <script type="module" src="../assets/reader.js?v=47"></script>
+  <script type="module" src="../assets/dflash2.js?v=47"></script>
+<link rel="stylesheet" href="../assets/design.css"><link rel="stylesheet" href="../assets/paper.css"><script src="../assets/mode.js?v=47"></script><script type="module" src="../assets/edition.js?v=47"></script><link rel="stylesheet" href="../assets/reading.css?v=48"></head>
+<body>
+<header class="topbar">
+  <button class="menu-toggle" type="button" aria-label="Оглавление" aria-expanded="false" aria-controls="book-navigation" title="Оглавление"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/></svg></button>
+  <a class="wordmark" href="../" aria-label="CUDA out of memory — начало книги"><img src="../assets/cuda.svg" alt="" width="42" height="35"><span>CUDA out of memory</span></a>
+</header>
+<a class="skip-link" href="#main">К содержанию</a>
+<aside class="sidebar" id="book-navigation">
+
+  <nav class="page-nav" aria-label="Главы книги">
+    <a href="../">Основная идея</a>
+    <a href="../eagle/">EAGLE-1</a>
+    <a href="../eagle-2/">EAGLE-2</a>
+    <a href="../eagle-3/">EAGLE-3</a>
+    <a href="../dflash/">DFlash</a>
+    <a href="../dflash-2/" aria-current="page">DFlash‑2</a>
+    <a href="../dspark/">DSpark</a>
+    <a href="../lookup/">N‑gram и Suffix</a>
+    <a href="../practice/">Практические советы по обучению draft моделей</a>
+  </nav>
+  <nav class="toc" aria-label="На этой странице">
+    <a href="#candidates">От отдельных прогнозов к одной цепочке</a>
+    <a href="#selector">Как селектор оценивает соседние токены</a>
+    <a href="#suffix-decay">Почему к концу блока кандидаты хуже</a>
+    <a href="#convolution">Как свёртка связывает соседние позиции</a>
+    <a href="#sources">Источники</a>
+  </nav>
+</aside>
+<div class="page-shell">
+
+<main id="main">
+<header class="chapter-hero">
+  <h1>Глава 6. DFlash-2</h1>
+  <p class="hero-lead">DFlash‑2 по-прежнему предсказывает весь блок за один проход. Теперь черновик сохраняет top‑16 для каждой маски, а селектор выбирает токены с учётом их соседства. В сам черновик добавили свёртку, чтобы нужные токены чаще попадали в эти списки к концу блока.</p>
+</header>
+<section class="book-section" id="candidates">
+  <h2>От отдельных прогнозов к одной цепочке</h2>
+  <p>Пусть основная модель уже выбрала «for». В примере авторов обычный DFlash берёт top‑1 независимо на каждой позиции и получает «decoding decoding ⟨eos⟩». Первый «decoding» отклоняется при проверке. При этом «speculative» уже есть среди кандидатов на первую позицию. DFlash‑2 сохраняет его и может предложить «speculative decoding ⟨eos⟩».</p>
+  <figure class="d2-figure" id="path-demo" data-step="0">
+    <figcaption>Один цикл с селектором</figcaption>
+    <div class="d2-switches" role="group" aria-label="Этап выбора черновика" hidden></div>
+    <div class="d2-scroll" tabindex="0" aria-label="Схема выбора токенов">
+      <svg viewBox="0 0 764 348" class="d2-svg d2-original d2-fig1" role="img" aria-label="Префикс Diffusion is good, якорь for, три колонки черновых кандидатов и результат проверки справа. Кнопки переключают этапы."><defs><pattern id="sf-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(135)"><rect width="8" height="8" fill="transparent" /><rect width="3" height="8" fill="var(--fig-mask-stripe)" /></pattern></defs><g><rect x="24" y="50" width="92" height="26" rx="7" fill="none" stroke="var(--fig-stroke)" /><text x="70" y="63" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">Diffusion</text></g><g><rect x="24" y="80" width="92" height="26" rx="7" fill="none" stroke="var(--fig-stroke)" /><text x="70" y="93" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">is</text></g><g><rect x="24" y="110" width="92" height="26" rx="7" fill="none" stroke="var(--fig-stroke)" /><text x="70" y="123" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">good</text></g><g><rect x="24" y="201" width="92" height="30" rx="7" fill="url(#sf-hatch)" stroke="var(--fig-mask-stroke)" /><text x="70" y="216" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-mask-text)">⟨mask⟩</text></g><g><rect x="24" y="235" width="92" height="30" rx="7" fill="url(#sf-hatch)" stroke="var(--fig-mask-stroke)" /><text x="70" y="250" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-mask-text)">⟨mask⟩</text></g><g><rect x="24" y="269" width="92" height="30" rx="7" fill="url(#sf-hatch)" stroke="var(--fig-mask-stroke)" /><text x="70" y="284" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-mask-text)">⟨mask⟩</text></g><rect x="170" y="20" width="430" height="320" rx="12" fill="var(--fig-panel-fill)" stroke="var(--fig-stroke)" /><text x="186" y="46" font-size="16" fill="var(--fig-text)" font-weight="600" letter-spacing="0.3" class="d2-top1">Independent top-1 picks</text><rect x="24" y="163" width="92" height="34" rx="7" fill="var(--fig-amber-fill)" stroke="var(--fig-amber-stroke)" /><text x="70" y="180" text-anchor="middle" dominant-baseline="central" font-size="14" fill="var(--fig-amber-text)">for</text><g class="d2-top1"><line x1="119" y1="180" x2="203" y2="104" stroke="var(--fig-faint)" stroke-width="2.5" /><line x1="298" y1="104" x2="536" y2="104" stroke="var(--fig-stroke-soft)" stroke-width="2" stroke-dasharray="4 5" /><text x="306" y="90" font-size="15" font-weight="700" fill="var(--fig-reject)">✗</text><text x="323" y="138" text-anchor="middle" font-size="11.5" fill="var(--fig-reject)">same word, twice</text></g><g stroke="var(--fig-stroke-soft)" stroke-width="1" class="d2-alternatives"><line x1="116" y1="180" x2="206" y2="104" /><line x1="116" y1="180" x2="206" y2="180" /><line x1="116" y1="180" x2="206" y2="256" /><line x1="298" y1="104" x2="348" y2="104" /><line x1="298" y1="104" x2="348" y2="180" /><line x1="298" y1="104" x2="348" y2="256" /><line x1="298" y1="180" x2="348" y2="104" /><line x1="298" y1="180" x2="348" y2="180" /><line x1="298" y1="180" x2="348" y2="256" /><line x1="298" y1="256" x2="348" y2="104" /><line x1="298" y1="256" x2="348" y2="180" /><line x1="298" y1="256" x2="348" y2="256" /><line x1="440" y1="104" x2="490" y2="104" /><line x1="440" y1="104" x2="490" y2="180" /><line x1="440" y1="104" x2="490" y2="256" /><line x1="440" y1="180" x2="490" y2="104" /><line x1="440" y1="180" x2="490" y2="180" /><line x1="440" y1="180" x2="490" y2="256" /><line x1="440" y1="256" x2="490" y2="104" /><line x1="440" y1="256" x2="490" y2="180" /><line x1="440" y1="256" x2="490" y2="256" /></g><path d="M 119 180 L 203 180 M 301 180 L 345 104 M 443 104 L 487 104" fill="none" stroke="var(--fig-green-text)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="d2-path" /><g><text x="252" y="72" text-anchor="middle" font-size="11" fill="var(--fig-muted)">position 1</text><g class="d2-failed"><rect x="206" y="87" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="252" y="104" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">decoding</text></g><g class="d2-alternatives d2-picked"><rect x="206" y="163" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="252" y="180" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">speculative</text></g><g class="d2-alternatives"><rect x="206" y="239" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="252" y="256" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">slow</text></g><text x="252" y="298" text-anchor="middle" font-size="15" fill="var(--fig-faint)" class="d2-alternatives">⋮</text></g><g><text x="394" y="72" text-anchor="middle" font-size="11" fill="var(--fig-muted)">position 2</text><g class="d2-picked"><rect x="348" y="87" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="394" y="104" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">decoding</text></g><g class="d2-alternatives"><rect x="348" y="163" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="394" y="180" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">thinking</text></g><g class="d2-alternatives"><rect x="348" y="239" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="394" y="256" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">models</text></g><text x="394" y="298" text-anchor="middle" font-size="15" fill="var(--fig-faint)" class="d2-alternatives">⋮</text></g><g><text x="536" y="72" text-anchor="middle" font-size="11" fill="var(--fig-muted)">position 3</text><g class="d2-picked"><rect x="490" y="87" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="536" y="104" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">⟨eos⟩</text></g><g class="d2-alternatives"><rect x="490" y="163" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="536" y="180" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">again</text></g><g class="d2-alternatives"><rect x="490" y="239" width="92" height="34" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-stroke)" style="transition:fill 300ms ease, stroke 300ms ease" /><text x="536" y="256" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-muted)">…</text></g><text x="536" y="298" text-anchor="middle" font-size="15" fill="var(--fig-faint)" class="d2-alternatives">⋮</text></g><text x="385" y="326" text-anchor="middle" font-size="11.5" fill="var(--fig-muted)" class="d2-alternatives">all adjacent pairs scored at once → one path kept</text><path d="M610 180 h19 m-5 -5 l5 5 -5 5" stroke="var(--fig-faint)" stroke-width="1.5" fill="none" /><text x="692" y="64" text-anchor="middle" font-size="11" fill="var(--fig-muted)">accepted output</text><g><rect x="646" y="88" width="92" height="30" rx="7" fill="var(--fig-amber-fill)" stroke="var(--fig-amber-stroke)" /><text x="692" y="103" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-amber-text)">for</text></g><g class="d2-output-slot"><rect x="646" y="124" width="92" height="30" rx="7" fill="none" stroke="var(--fig-stroke)" stroke-dasharray="4 4" /></g><g class="d2-output-slot"><rect x="646" y="164" width="92" height="30" rx="7" fill="none" stroke="var(--fig-stroke)" stroke-dasharray="4 4" /></g><g class="d2-output-slot"><rect x="646" y="204" width="92" height="30" rx="7" fill="none" stroke="var(--fig-stroke)" stroke-dasharray="4 4" /></g><text x="186" y="46" font-size="16" fill="var(--fig-text)" font-weight="600" letter-spacing="0.3" class="d2-alternatives">Top-16 candidates</text><g class="d2-top1"><rect x="646" y="124" width="92" height="30" rx="7" fill="var(--fig-candidate-fill)" stroke="var(--fig-reject-stroke)" /><text x="692" y="139" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-reject-text)" text-decoration="line-through">✗ decoding</text></g><g class="d2-verdict"><rect x="646" y="124" width="92" height="30" rx="7" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="692" y="139" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-green-text)">speculative</text></g><g class="d2-verdict"><rect x="646" y="164" width="92" height="30" rx="7" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="692" y="179" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-green-text)">decoding</text></g><g class="d2-verdict"><rect x="646" y="204" width="92" height="30" rx="7" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="692" y="219" text-anchor="middle" dominant-baseline="central" font-size="13" fill="var(--fig-green-text)">⟨eos⟩</text></g></svg>
+    </div>
+    <ul class="d2-legend" aria-label="Обозначения">
+      <li><i class="d2-anchor"></i>Токен основной модели</li>
+      <li><i class="d2-mask"></i>Маска</li>
+      <li><i class="d2-accept"></i>Принятый токен</li>
+      <li><i class="d2-edge"></i>Выбранная цепочка</li>
+    </ul>
+    <p class="d2-note" aria-live="polite">DFlash выбирает «decoding» дважды. Основная модель отклоняет уже первое предложение.</p>
+    <small class="d2-source"><a href="https://inco.ai/blog/dflash2/#figure-1" target="_blank" rel="noopener noreferrer">Рисунок 1, Inco AI · добавлены кнопки этапов</a></small>
+  </figure>
+  <p>В EAGLE‑3 основная модель проверяет дерево кандидатов. В DFlash‑2 ветвление нужно на этапе выбора внутри черновика. На проверку основной модели уходит одна цепочка, как в DFlash.</p>
+</section>
+<section class="book-section" id="selector">
+  <h2>Как селектор оценивает соседние токены</h2>
+  <p>Оценка пары состоит из двух слагаемых. Первое — логит кандидата <math class="symbol"><mi>b</mi></math>, полученный общей LM head из состояния <strong>черновика</strong> на позиции <math class="symbol"><mi>t</mi></math>. Второе — поправка за то, насколько хорошо <math class="symbol"><mi>b</mi></math> продолжает токен <math class="symbol"><mi>a</mi></math> в этом контексте. Основная модель рассчитает свои логиты при проверке выбранной цепочки.</p>
+  <div class="math-example">
+    <div class="equation continuation"><math display="block"><semantics><mrow><msub><mi>S</mi><mi>t</mi></msub><mo stretchy="false">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false">)</mo><mo>=</mo>
+      <msub><mi>U</mi><mi>t</mi></msub><mo stretchy="false">(</mo><mi>b</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">S_t(a,b)=U_t(b)</annotation></semantics></math>
+<math display="block"><semantics><mrow><mo>+</mo>
+      <mo>⟨</mo><mi>A</mi><mo stretchy="false">(</mo><mi>a</mi><mo stretchy="false">)</mo><mo>⊙</mo><mi>H</mi><mo stretchy="false">(</mo><msub><mi>h</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo>,</mo><mi>B</mi><mo stretchy="false">(</mo><mi>b</mi><mo stretchy="false">)</mo><mo>⟩</mo></mrow><annotation encoding="application/x-tex">+\langle A(a)\odot H(h_t),B(b)\rangle</annotation></semantics></math></div>
+    <p><math class="symbol"><mi>A</mi></math> и <math class="symbol"><mi>B</mi></math> дают обученные 256-мерные представления токена в двух ролях — как предшественника и как продолжения. По скрытому состоянию черновика <math class="symbol"><msub><mi>h</mi><mi>t</mi></msub></math> проекция <math class="symbol"><mi>H</mi></math> вычисляет 256 коэффициентов. Они поэлементно взвешивают <math class="symbol"><mi>A</mi><mo stretchy="false">(</mo><mi>a</mi><mo stretchy="false">)</mo></math> перед скалярным произведением с <math class="symbol"><mi>B</mi><mo stretchy="false">(</mo><mi>b</mi><mo stretchy="false">)</mo></math>. Поэтому одна и та же пара может получить разную поправку на двух позициях.</p>
+    <p>Допустим, после «for» у «decoding» логит 5,2, а у «speculative» — 4,9. Если поправки равны −0,1 и +0,6 соответственно, оценки станут 5,1 и 5,5. Селектор выбирает «speculative». На следующей позиции он сравнивает продолжения уже после «speculative».</p>
+  </div>
+  <p>У двух соседних масок по 16 кандидатов, значит, между ними 256 пар. Селектор вычисляет их оценки батчем для всех позиций. Векторы нужны только для токенов из этих списков, а состояния <math class="symbol"><msub><mi>h</mi><mi>t</mi></msub></math> уже получены за один проход черновика.</p>
+  <p>Последовательным остаётся выбор по готовым оценкам. Селектор начинает с известного «for» и идёт слева направо. На каждом шаге жадный режим берёт продолжение с наибольшей оценкой для уже выбранного токена.</p>
+  <p>В режиме <i>sampling</i> селектор превращает оценки возможных продолжений уже выбранного токена в вероятности и сэмплирует следующий токен. При проверке сравнивают вероятность этого токена у селектора с его вероятностью у основной модели. Если токен отклонён, замену сэмплируют из той части распределения основной модели, которую ещё не покрывают принятые предложения. Поэтому итоговые токены распределены так же, как при обычной генерации основной моделью. Эту процедуру называют <i>rejection sampling</i>. <a class="cite" href="https://inco.ai/blog/dflash2/#a-lightweight-path-selector" target="_blank" rel="noopener noreferrer">Описание селектора у авторов</a></p>
+</section>
+<section class="book-section" id="suffix-decay">
+  <h2>Почему к концу блока кандидаты хуже</h2>
+  <p>Селектор может выбрать только токен из своего списка. В замере пятислойного черновика на GSM8K <i>Recall@16</i> падает с 99,5% на первой позиции до 87,8% на последней. Авторы считают этот показатель среди случаев, когда все предыдущие позиции верны. На последней позиции это означает, что даже при верных первых шести токенах в 12,2% случаев нужного седьмого токена нет в списке. Авторы называют его <i>suffix decay</i>. <a class="cite" href="https://inco.ai/blog/dflash2/#the-right-tokens-are-already-there" target="_blank" rel="noopener noreferrer">Таблица 1</a></p>
+  <figure class="d2-figure" id="recall-demo">
+    <figcaption>Recall@1 по позициям черновика</figcaption>
+    <div class="d2-scroll" tabindex="0" aria-label="График Recall@1"><svg class="d2-svg d2-chart" viewBox="0 0 640 286" role="img" aria-label="Recall@1: кривые начинаются около 85 процентов. На последней позиции пять слоёв со свёрткой близки к пятнадцати слоям.">
+<path d="M56 230H612" class="d2-grid"/><text x="46" y="234" text-anchor="end">65%</text>
+<path d="M56 190H612" class="d2-grid"/><text x="46" y="194" text-anchor="end">70%</text>
+<path d="M56 150H612" class="d2-grid"/><text x="46" y="154" text-anchor="end">75%</text>
+<path d="M56 110H612" class="d2-grid"/><text x="46" y="114" text-anchor="end">80%</text>
+<path d="M56 70H612" class="d2-grid"/><text x="46" y="74" text-anchor="end">85%</text>
+<path d="M56 30H612" class="d2-grid"/><text x="46" y="34" text-anchor="end">90%</text>
+<text x="56" y="253" text-anchor="middle">1</text>
+<text x="148" y="253" text-anchor="middle">2</text>
+<text x="240" y="253" text-anchor="middle">3</text>
+<text x="332" y="253" text-anchor="middle">4</text>
+<text x="424" y="253" text-anchor="middle">5</text>
+<text x="516" y="253" text-anchor="middle">6</text>
+<text x="608" y="253" text-anchor="middle">7</text>
+<text x="332" y="278" text-anchor="middle">Позиция в черновике</text>
+<line class="d2-guide" x1="608" x2="608" y1="30" y2="230"/>
+<g data-series="3 слоя" data-color="#93664a" data-values="85.21,79.26,77.18,75.75,73.96,70.4,64.97"><polyline points="56,68.32 148,115.92 240,132.56 332,144.00 424,158.32 516,186.80 608,230.24" stroke="#93664a" stroke-width="2.6" fill="none"/>
+<circle cx="56" cy="68.32" r="3" fill="#93664a"/>
+<circle cx="148" cy="115.92" r="3" fill="#93664a"/>
+<circle cx="240" cy="132.56" r="3" fill="#93664a"/>
+<circle cx="332" cy="144.00" r="3" fill="#93664a"/>
+<circle cx="424" cy="158.32" r="3" fill="#93664a"/>
+<circle cx="516" cy="186.80" r="3" fill="#93664a"/>
+<circle cx="608" cy="230.24" r="3" fill="#93664a"/>
+</g>
+<g data-series="5 слоёв" data-color="#346687" data-values="85.39,80.31,79.39,78.27,77.39,76.03,72.86"><polyline points="56,66.88 148,107.52 240,114.88 332,123.84 424,130.88 516,141.76 608,167.12" stroke="#346687" stroke-width="2.6" fill="none"/>
+<circle cx="56" cy="66.88" r="3" fill="#346687"/>
+<circle cx="148" cy="107.52" r="3" fill="#346687"/>
+<circle cx="240" cy="114.88" r="3" fill="#346687"/>
+<circle cx="332" cy="123.84" r="3" fill="#346687"/>
+<circle cx="424" cy="130.88" r="3" fill="#346687"/>
+<circle cx="516" cy="141.76" r="3" fill="#346687"/>
+<circle cx="608" cy="167.12" r="3" fill="#346687"/>
+</g>
+<g data-series="15 слоёв" data-color="#775591" data-values="86.42,81.61,80.68,80.34,80.59,79.66,78.73"><polyline points="56,58.64 148,97.12 240,104.56 332,107.28 424,105.28 516,112.72 608,120.16" stroke="#775591" stroke-width="2.6" fill="none"/>
+<circle cx="56" cy="58.64" r="3" fill="#775591"/>
+<circle cx="148" cy="97.12" r="3" fill="#775591"/>
+<circle cx="240" cy="104.56" r="3" fill="#775591"/>
+<circle cx="332" cy="107.28" r="3" fill="#775591"/>
+<circle cx="424" cy="105.28" r="3" fill="#775591"/>
+<circle cx="516" cy="112.72" r="3" fill="#775591"/>
+<circle cx="608" cy="120.16" r="3" fill="#775591"/>
+</g>
+<g data-series="5 слоёв + свёртка" data-color="#207660" data-values="85.83,80.94,79.98,79.68,79.73,79.43,77.61"><polyline points="56,63.36 148,102.48 240,110.16 332,112.56 424,112.16 516,114.56 608,129.12" stroke="#207660" stroke-width="2.6" fill="none"/>
+<circle cx="56" cy="63.36" r="3" fill="#207660"/>
+<circle cx="148" cy="102.48" r="3" fill="#207660"/>
+<circle cx="240" cy="110.16" r="3" fill="#207660"/>
+<circle cx="332" cy="112.56" r="3" fill="#207660"/>
+<circle cx="424" cy="112.16" r="3" fill="#207660"/>
+<circle cx="516" cy="114.56" r="3" fill="#207660"/>
+<circle cx="608" cy="129.12" r="3" fill="#207660"/>
+</g>
+</svg></div>
+    <div class="d2-chart-controls" hidden>
+      <div class="d2-switches" role="group" aria-label="Позиция в блоке"></div>
+      <ul class="d2-legend d2-series" aria-label="Значения на выбранной позиции"></ul>
+    </div>
+    <p class="d2-note">Qwen3‑4B, GSM8K, жадное декодирование. Recall@1 показывает, как часто top‑1 совпадает с токеном основной модели, если все предыдущие позиции верны. Кривую со свёрткой измеряли без селектора.</p>
+    <small class="d2-source"><a href="https://inco.ai/blog/dflash2/#figure-2" target="_blank" rel="noopener noreferrer">Данные рисунка 2, Inco AI</a></small>
+  </figure>
+  <p>На первой позиции рост с 5 до 15 слоёв даёт около одного процентного пункта. На последней — почти шесть. Это говорит в пользу гипотезы авторов о том, что небольшому черновику труднее моделировать зависимости внутри блока. В их замере доля внимания, которая приходится на токены блока, также падает с 30% на первом слое до 8% на пятом. <a class="cite" href="https://inco.ai/blog/dflash2/#suffix-decay-is-a-local-problem" target="_blank" rel="noopener noreferrer">Сравнение глубины и веса внимания</a></p>
+</section>
+<section class="book-section" id="convolution">
+  <h2>Как свёртка связывает соседние позиции</h2>
+  <p>В каждом слое черновика динамическую depthwise-свёртку ставят до и после attention, а также до и после MLP. Она работает с двумя входными состояниями — текущей позиции и её левого соседа. На первой черновой позиции слева находится представление известного токена. Все позиции слоя используют уже вычисленные входы, поэтому свёртку можно посчитать для всего блока параллельно.</p>
+  <figure class="d2-figure" id="conv-demo">
+    <figcaption>Где стоит свёртка и какие состояния она читает</figcaption>
+    <div class="d2-scroll" tabindex="0" aria-label="Двухточечная динамическая свёртка"><svg viewBox="0 0 760 380" class="d2-svg d2-original d2-fig4" role="img" aria-label="Пять слоёв черновика. Свёртки окружают attention и MLP. Каждая свёртка читает входы своей и предыдущей позиции."><defs><marker id="cf-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fig-coral)" /></marker><marker id="cf-arrow-faint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fig-arrow)" /></marker><marker id="cf-arrow-lane" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fig-arrow)" /></marker></defs><rect x="84" y="22" width="592" height="112" rx="13" fill="none" stroke="var(--fig-stroke)" stroke-width="1.5" stroke-dasharray="6 4" /><rect x="338" y="15" width="84" height="14" fill="var(--surface)" /><text x="380" y="26" text-anchor="middle" font-size="11.5" fill="var(--fig-muted)" letter-spacing="0.5">×5 layers</text><line x1="44" y1="78" x2="113" y2="78" stroke="var(--fig-faint)" stroke-width="1.5" /><line x1="133" y1="78" x2="163" y2="78" stroke="var(--fig-faint)" stroke-width="1.5" /><line x1="303" y1="78" x2="333" y2="78" stroke="var(--fig-faint)" stroke-width="1.5" /><line x1="353" y1="78" x2="383" y2="78" stroke="var(--fig-faint)" stroke-width="1.5" /><line x1="493" y1="78" x2="523" y2="78" stroke="var(--fig-faint)" stroke-width="1.5" /><line x1="543" y1="78" x2="573" y2="78" stroke="var(--fig-faint)" stroke-width="1.5" /><line x1="647" y1="78" x2="708" y2="78" stroke="var(--fig-faint)" stroke-width="1.5" marker-end="url(#cf-arrow-lane)" /><rect x="118" y="44" width="10" height="68" rx="5" fill="var(--fig-coral-fill)" stroke="var(--fig-coral)" /><g><rect x="168" y="50" width="130" height="56" rx="11" fill="var(--fig-box-fill)" stroke="var(--fig-stroke)" /><text x="233" y="78" text-anchor="middle" dominant-baseline="central" font-size="15" fill="var(--fig-text)">Attention</text></g><rect x="338" y="44" width="10" height="68" rx="5" fill="var(--fig-coral-soft)" stroke="var(--fig-coral)" /><g><rect x="388" y="50" width="100" height="56" rx="11" fill="var(--fig-box-fill)" stroke="var(--fig-stroke)" /><text x="438" y="78" text-anchor="middle" dominant-baseline="central" font-size="15" fill="var(--fig-text)">MLP</text></g><rect x="528" y="44" width="10" height="68" rx="5" fill="var(--fig-coral-fill)" stroke="var(--fig-coral)" /><g><rect x="578" y="50" width="64" height="56" rx="11" fill="var(--fig-box-fill)" stroke="var(--fig-stroke)" /><text x="610" y="78" text-anchor="middle" dominant-baseline="central" font-size="15" fill="var(--fig-text)">…</text></g><line x1="338" y1="114" x2="96" y2="196" stroke="var(--fig-stroke-soft)" stroke-width="1.2" stroke-dasharray="3 4" /><line x1="348" y1="114" x2="664" y2="196" stroke="var(--fig-stroke-soft)" stroke-width="1.2" stroke-dasharray="3 4" /><rect x="96" y="196" width="568" height="172" rx="13" fill="var(--fig-panel-fill)" stroke="var(--fig-stroke)" /><text x="116" y="224" font-size="13.5"><tspan fill="var(--fig-text)" font-weight="600">Inside one conv</tspan><tspan fill="var(--fig-muted)"> — every position takes two taps</tspan></text><text x="108" y="257" dominant-baseline="central" font-size="12" font-style="italic" fill="var(--fig-muted)">x</text><text x="108" y="327" dominant-baseline="central" font-size="12" font-style="italic" fill="var(--fig-muted)">Conv(x)</text><g><rect x="166" y="240" width="96" height="34" rx="8" fill="var(--fig-amber-fill)" stroke="var(--fig-amber-stroke)" /><text x="214" y="257" text-anchor="middle" dominant-baseline="central" font-size="14" fill="var(--fig-amber-text)">verified</text><g><rect x="290" y="240" width="96" height="34" rx="8" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="338" y="257" text-anchor="middle" dominant-baseline="central" font-size="14" fill="var(--fig-green-text)">pos 1</text></g><g><rect x="414" y="240" width="96" height="34" rx="8" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="462" y="257" text-anchor="middle" dominant-baseline="central" font-size="14" fill="var(--fig-green-text)">pos 2</text></g><g><rect x="538" y="240" width="96" height="34" rx="8" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="586" y="257" text-anchor="middle" dominant-baseline="central" font-size="14" fill="var(--fig-green-text)">pos 3</text></g></g><g><rect x="290" y="310" width="96" height="34" rx="8" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="338" y="327" text-anchor="middle" dominant-baseline="central" font-size="14" fill="var(--fig-green-text)">pos 1</text></g><g><rect x="414" y="310" width="96" height="34" rx="8" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="462" y="327" text-anchor="middle" dominant-baseline="central" font-size="14" fill="var(--fig-green-text)">pos 2</text></g><g><rect x="538" y="310" width="96" height="34" rx="8" fill="var(--fig-green-fill)" stroke="var(--fig-green-stroke)" /><text x="586" y="327" text-anchor="middle" dominant-baseline="central" font-size="14" fill="var(--fig-green-text)">pos 3</text></g><line x1="338" y1="276" x2="338" y2="306" stroke="var(--fig-arrow)" stroke-width="1.5" marker-end="url(#cf-arrow-faint)" /><line x1="462" y1="276" x2="462" y2="306" stroke="var(--fig-arrow)" stroke-width="1.5" marker-end="url(#cf-arrow-faint)" /><line x1="586" y1="276" x2="586" y2="306" stroke="var(--fig-arrow)" stroke-width="1.5" marker-end="url(#cf-arrow-faint)" /><line x1="240" y1="276" x2="312" y2="306" stroke="var(--fig-coral)" stroke-width="1.8" marker-end="url(#cf-arrow)" /><line x1="364" y1="276" x2="436" y2="306" stroke="var(--fig-coral)" stroke-width="1.8" marker-end="url(#cf-arrow)" /><line x1="488" y1="276" x2="560" y2="306" stroke="var(--fig-coral)" stroke-width="1.8" marker-end="url(#cf-arrow)" /><text x="200" y="296" text-anchor="middle" font-size="12" fill="var(--fig-coral-text)">k₁ · the predecessor</text><text x="598" y="296" font-size="12" fill="var(--fig-muted)">k₀ · itself</text></svg></div>
+    <small class="d2-source"><a href="https://inco.ai/blog/dflash2/#figure-4" target="_blank" rel="noopener noreferrer">Рисунок 4, Inco AI</a></small>
+  </figure>
+  <div class="math-example">
+    <div class="equation continuation"><math display="block"><semantics><mrow><msub><mrow><msub><mi mathvariant="normal">Conv</mi><mi>k</mi></msub><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><mi>t</mi></msub><mo>=</mo>
+      <msub><mi>k</mi><mrow><mi>t</mi><mo>,</mo><mn>0</mn></mrow></msub><mo>⊙</mo><msub><mi>x</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">\operatorname{Conv}_k(x)_t=k_{t,0}\odot x_t</annotation></semantics></math>
+<math display="block"><semantics><mrow><mo>+</mo>
+      <msub><mi>k</mi><mrow><mi>t</mi><mo>,</mo><mn>1</mn></mrow></msub><mo>⊙</mo><msub><mi>x</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">+k_{t,1}\odot x_{t-1}</annotation></semantics></math></div>
+    <p>В одном канале пусть текущая позиция содержит 2, предыдущая — 4, а веса равны 0,75 и 0,25. На выходе получаем 2,5. Для каждого веса есть обученная базовая часть и поправка от текущего скрытого состояния. В реализации авторов одну поправку делят между 16 каналами.</p>
+  </div>
+  <p>В том же эксперименте свёртка подняла Recall@1 на последней позиции с 72,86% до 77,61%. У 15 слоёв результат 78,73%. Свёртки добавили 0,7% к задержке цикла черновик–проверка, десять дополнительных слоёв — 15,2%. <a class="cite" href="https://inco.ai/blog/dflash2/#a-lightweight-local-convolution" target="_blank" rel="noopener noreferrer">Устройство свёртки и замеры авторов</a></p>
+</section>
+<section class="book-section sources" id="sources"><h2>Источники</h2>
+  <ol>
+    <li><a href="https://inco.ai/blog/dflash2/" target="_blank" rel="noopener noreferrer"><strong>DFlash 2: Keep drafting parallel</strong><span>Техническая публикация Inco AI</span></a></li>
+    <li><a href="https://huggingface.co/collections/incoai/dflash-2-6a8432273c9998ce1685d4c5" target="_blank" rel="noopener noreferrer"><strong>Чекпоинты DFlash 2</strong><span>Коллекция Inco AI на Hugging Face</span></a></li>
+    <li><a href="https://github.com/vllm-project/speculators/blob/main/docs/user_guide/algorithms/dflash2.md" target="_blank" rel="noopener noreferrer"><strong>DFlash2 в vLLM Speculators</strong><span>Реализация и параметры обучения</span></a></li>
+  </ol>
+</section>
+<footer class="chapter-footer"><a class="prev" href="../dflash/"><span>Предыдущая глава</span>DFlash</a><a class="next" href="../dspark/"><span>Следующая глава</span>DSpark</a></footer>
+</main></div></body></html>

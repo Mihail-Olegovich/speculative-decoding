@@ -1,0 +1,106 @@
+#main .book-section > p, #main .math-example p { font-size: 1rem }
+
+.d2-figure {
+  max-width: 900px;
+  margin: 24px 0 30px;
+  border: 1px solid #d6e1e4;
+  border-radius: 9px;
+  background: white;
+  color: #284754;
+  overflow: hidden;
+}
+
+.d2-figure figcaption {
+  padding: 18px 20px 11px;
+  font-size: 1.08rem;
+  font-weight: 650;
+}
+
+.d2-scroll { overflow-x: auto; margin: 0 14px; padding: 5px 0; scrollbar-width: thin }
+.d2-svg { display: block; width: 100%; height: auto; min-width: 590px }
+.d2-chart { min-width: 450px; max-width: 760px; margin-inline: auto }
+.d2-chart text { font-size: 14px; fill: #3a5666 }
+.d2-grid { fill: none; stroke: #dae5e9 }
+.d2-guide { stroke: #7e9aaa; stroke-dasharray: 4 5 }
+
+.d2-original {
+  font-family: var(--sans), sans-serif;
+  --surface: #fcfbfa;
+  --fig-text: #121212;
+  --fig-muted: #56514b;
+  --fig-faint: #0f0f0f5c;
+  --fig-arrow: #0f0f0f80;
+  --fig-stroke: #0f0f0f3d;
+  --fig-stroke-soft: #0f0f0f26;
+  --fig-panel-fill: #0f0f0f06;
+  --fig-box-fill: #0f0f0f09;
+  --fig-candidate-fill: #fcfbfa;
+  --fig-amber-fill: #f7edd8;
+  --fig-amber-stroke: #b28a2c80;
+  --fig-amber-text: #96762e;
+  --fig-green-fill: #5a967821;
+  --fig-green-stroke: #5a967899;
+  --fig-green-text: #46795f;
+  --fig-mask-text: #4f8a68;
+  --fig-mask-stroke: #4f8a68b3;
+  --fig-mask-stripe: #4f8a6821;
+  --fig-coral: #f88c73;
+  --fig-coral-soft: #f88c7373;
+  --fig-coral-fill: #ffd9ce;
+  --fig-coral-text: #121212;
+  --fig-reject: #c25f5f;
+  --fig-reject-text: #c25f5f;
+  --fig-reject-stroke: #c25f5f80;
+  background: #fcfbfa;
+  border: 1px solid #ede7df;
+  border-radius: 8px;
+}
+
+.d2-top1, .d2-alternatives, .d2-path, .d2-verdict { transition: opacity .32s ease, visibility .32s }
+.d2-output-slot { opacity: .35 }
+#path-demo[data-step="0"] .d2-failed rect { stroke: var(--fig-reject-stroke) }
+#path-demo[data-step="0"] .d2-failed text { fill: var(--fig-reject-text) }
+#path-demo:not([data-step="0"]) .d2-top1,
+#path-demo[data-step="0"] :is(.d2-alternatives,.d2-path),
+#path-demo[data-step="1"] .d2-path,
+#path-demo:not([data-step="3"]) .d2-verdict,
+#path-demo[data-step="3"] .d2-output-slot { opacity: 0; visibility: hidden }
+#path-demo:is([data-step="2"],[data-step="3"]) .d2-picked rect {
+  fill: var(--fig-green-fill);
+  stroke: var(--fig-green-stroke);
+}
+
+.d2-switches, .d2-legend { display: flex; flex-wrap: wrap; gap: 7px; padding: 0; margin: 0 20px 12px }
+.d2-switches button {
+  border: 1px solid #b9cdd5;
+  border-radius: 5px;
+  background: white;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: .88rem;
+  color: #2b5066;
+  cursor: pointer;
+}
+.d2-switches button[aria-pressed="true"] { background: #315b70; color: white; border-color: #315b70 }
+.d2-figure :focus-visible { outline: 3px solid #a26312; outline-offset: 2px }
+.d2-legend { list-style: none; justify-content: center; gap: 8px 16px; margin-top: 11px }
+.d2-legend li { display: inline-flex; gap: 6px; align-items: center; font-size: .87rem }
+.d2-legend i { width: .9rem; height: .9rem; border-radius: 3px; flex: none }
+.d2-anchor { background: #f7edd8; border: 1px solid #b28a2c80 }
+.d2-mask { border: 1px solid #4f8a68b3; background: repeating-linear-gradient(45deg, white 0 3px, #4f8a6821 3px 5px) }
+.d2-accept { background: #5a967821; border: 1px solid #5a967899 }
+.d2-legend .d2-edge { height: 3px; background: #46795f }
+.d2-series i { background-color: var(--series-color, var(--series-light)); }
+.d2-series b { font-variant-numeric: tabular-nums }
+.d2-chart-controls { padding-top: 8px }
+#main .d2-note { margin: 0; padding: 12px 20px; background: #f3f7f8; font-size: .95rem; line-height: 1.55 }
+.d2-source { display: block; color: #4d6875; font-size: .8rem; padding: 9px 20px }
+.d2-source a { color: inherit }
+.d2-figure [hidden] { display: none }
+@media (max-width: 600px) {
+  .d2-figure figcaption, #main .d2-note, .d2-source { padding-inline: 12px }
+  .d2-scroll, .d2-switches, .d2-legend { margin-inline: 11px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d2-top1, .d2-alternatives, .d2-path, .d2-verdict { transition: none }
+}

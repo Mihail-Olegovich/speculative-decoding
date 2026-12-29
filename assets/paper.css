@@ -1,0 +1,205 @@
+/* Header, chapter navigation and endnotes */
+:root{scrollbar-gutter:stable;font-synthesis:none}
+[data-design=paper] body .topbar{padding:0 clamp(16px,2vw,34px);gap:10px}
+[data-design=paper] .topbar .menu-toggle{margin:0 6px 0 -7px;display:inline-flex;padding:0;width:38px;flex-shrink:0}
+[data-design=paper] .topbar .wordmark{display:flex;align-items:center;font-size:1.13rem;letter-spacing:-.043em;font-weight:600;gap:11px}
+[data-design=paper] .wordmark span{display:inline}
+.wordmark img{display:block;object-fit:contain}
+[data-design=paper] .topbar .find{margin-left:auto}
+[data-design=paper] .topbar .find:hover,#theme:hover,.topbar .menu-toggle:hover,.show-nav .topbar .menu-toggle{background:var(--green-soft)}
+[data-design=paper] .topbar button{border-radius:11px}
+[data-design=paper] .tone-list button{border-radius:8px}
+[data-design=paper] .sidebar:has(.page-nav){padding:20px 20px 38px;border-inline-end:1px solid var(--line);box-shadow:none;width:min(346px,91vw)}
+[data-design=paper] .sidebar :is(.toc,.page-nav)::before{display:none;content:none}
+[data-design=paper] .sidebar .page-nav a{display:block;padding:11px 14px;letter-spacing:-.017em;font:500 .96rem/1.4 var(--sans);color:var(--reading-text)}
+[data-design=paper] .sidebar .page-nav a[aria-current]{background:var(--green-soft);color:var(--ink);font-weight:600}
+[data-design=paper] .sidebar .toc{gap:7px;padding:20px 0 0;margin:20px 0 0}
+[data-design=paper] .sidebar .page-nav{margin:0}
+[data-design=paper] .sidebar .toc a{font-size:.92rem;line-height:1.45;padding:7px 10px 7px 16px}
+[data-design=paper] .chapter-hero h1{margin-top:0;max-width:26ch;text-wrap:balance;letter-spacing:-.055em;font-weight:550;line-height:1.1}
+[data-design=paper] .chapter-hero:has([data-chapter="9"]) h1{font-size:clamp(2rem,4.2vw,4.1rem)}
+[data-design=paper] .chapter-hero:has([data-chapter="1"]) h1{font-size:clamp(2.2rem,5.25vw,5.08rem)}
+#main .sources{padding-bottom:0}
+#main .sources ol{padding:0 0 0 1.15rem;list-style:disc;border:none;margin-block:26px 0}
+#main .sources li{padding:0 0 0 .28rem;border:none;font:500 1.02rem/1.46 var(--sans);color:var(--ink);letter-spacing:-.015em}
+#main .sources li a{display:inline;text-wrap:pretty;overflow-wrap:anywhere}
+#main .sources li a:hover{text-decoration:underline;text-underline-offset:.2em}
+#main .sources li strong{font:inherit}
+#main .sources li+li{margin-top:22px}
+#main .sources li::marker{font-size:.92em;color:var(--muted)}
+#main .sources li span{display:block;color:var(--muted);font:400 .94rem/1.55 var(--sans);margin-top:5px}
+#main .chapter-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px;margin-top:64px;padding-top:20px;border-top:1px solid var(--line)}
+#main .chapter-footer a{display:block;font:550 1.05rem/1.45 var(--sans);letter-spacing:-.025em;text-wrap:pretty;overflow-wrap:anywhere;padding-block:4px}
+#main .chapter-footer a:hover{text-decoration:underline;text-underline-offset:.2em}
+#main .chapter-footer span{display:block;font:400 .875rem/1.45 var(--sans);color:var(--muted);letter-spacing:-.008em;margin-bottom:6px}
+.chapter-footer .next{grid-column:2;text-align:right}
+@media(max-width:680px){
+  [data-design=paper] body .topbar{padding-inline:12px;gap:3px}
+  [data-design=paper] .topbar .wordmark{font-size:clamp(.875rem,4.1vw,1.05rem);gap:6px}
+  [data-design=paper] .wordmark img{width:32px;height:29px}
+  [data-design=paper] .topbar .menu-toggle{margin-right:1px}
+  [data-design=paper] .chapter-hero h1,[data-design=paper] .chapter-hero:has([data-chapter="1"]) h1{font-size:clamp(1.95rem,8vw,2.75rem)}
+  #main .chapter-footer a{font-size:.96rem}
+  #main .chapter-footer span{font-size:.81rem}
+}
+@media(max-width:350px){
+  [data-design=paper] .topbar .menu-toggle,#theme,[data-design=paper] .topbar .find{width:30px}
+  [data-design=paper] .topbar .wordmark{font-size:.81rem}
+}
+@media(prefers-reduced-motion:no-preference){
+ .sidebar.is-open{animation:drawer .18s ease-out}
+ .show-nav .shade{animation:fade .18s linear}
+ @keyframes drawer{from{transform:translateX(-20px);opacity:0}}
+ @keyframes fade{from{opacity:0}}
+}
+/* Stable neutral surfaces. The same four tints encode evidence, draft, acceptance and rejection. */
+:root[data-tone=light]{
+  --blue-card:#e7edf1;--blue-text:#405568;--gold-card:#f2ede1;--gold-text:#71562d;
+  --green-card:#e3eee8;--green-text:#365e4c;--red-card:#f4e6e5;--red-text:#8a4543;
+  --purple-card:#ebe9f0;--raised:#f3f3f3;--wire:#929292;--context:#5b7386;
+}
+:root[data-tone=dark]{
+  --blue-card:#293238;--blue-text:#c3d6e3;--gold-card:#39342a;--gold-text:#e3cea5;
+  --green-card:#24372f;--green-text:#b3d6c1;--red-card:#402c2c;--red-text:#e8b3b0;
+  --purple-card:#33303e;--wire:#828282;--context:#a8c0d0;
+}
+#main :is(.pipeline,.lesson,.e3-figure,.df-figure,.ds-figure,.d2-figure,.figure,.lookup-figure,.batch-demo){
+  --accepted-bg:var(--green-card);--accepted-text:var(--green-text);
+  --rejected-bg:var(--red-card);--rejected-text:var(--red-text);
+  --green:var(--blue-text);--green-soft:var(--blue-card);
+  --accent:var(--gold-text);--accent-soft:var(--gold-card);
+  border-color:var(--line);box-shadow:none
+}
+#main :is(.scene-count,.webgl-readout,.pipeline figcaption,.level-labels,.matrix-key,.known-token-control,.draft-example .score-key,.mask-path small,.d2-source,.df-credit,.df-table th,.ds-down,.df-figure .closed){color:var(--muted)}
+#main :is(.scene-progress,.tree-controls,.known-token-control,.knobs,.lookup-steps,.e3-steps,.ds-controls,.df-controls,.d2-switches,.branch-choice,.step-select,.batch-controls,.stations) button[aria-pressed=true],
+#main :is(.df-table,.e3-matrix) button[aria-pressed=true]{color:var(--control-on-text);background:var(--control-on);border-color:var(--control-on)}
+#main :is(.lookup-steps,.batch-controls) button{border-radius:20px}
+#main :is(.path-token,.df-table button,.e3-matrix button,.ds-flow-stage,.next-prob,.ds-flow-stage:last-child){background:var(--calm);color:var(--ink);border-color:var(--line)}
+#main :is(.level-labels,#tree-reading,.df-caption,.ds-caption,.e3-caption,.ds-figure,.e3-matrix,.df-table,.ds-table,.pipeline) :is(td,th),#main :is(.level-labels,#tree-reading){border-color:var(--line)}
+#main :is(.group-0,.key-chip,.path-token.dropped){background:var(--raised);color:var(--reading-text)}
+#main :is(.word-path > span:first-child,.pair-inputs > div,.fork-root,.path-token.selected,.group-1,.ds-token,.ds-mask){background:var(--blue-card);color:var(--blue-text);border-color:var(--context)}
+#main :is(.pair-inputs > div+div,.fork-lane span,.path-token.expand,.group-2,.ds-anchor,.ds-stopped,.df-figure .anchor){background:var(--gold-card);color:var(--gold-text);border-color:var(--gold-text)}
+#main :is(.fork[data-step="3"] .fork-lane:first-child span,.ds-selected,.ds-table .ds-winner,.df-figure .mask){background:var(--green-card);color:var(--green-text);border-color:var(--green-text)}
+#main .next-prob progress{accent-color:var(--context)}
+#main .merge-result > span{color:var(--muted)}
+#main .path-map{background:linear-gradient(to right,transparent 33.2%,var(--line) 33.3%,transparent 33.5%,transparent 66.5%,var(--line) 66.6%,transparent 66.8%)}
+#main .path-map line{stroke:var(--wire)}
+#main .path-map line.selected{stroke:var(--ink)}
+#main .path-map line.dropped{stroke:var(--line)}
+#main .inference-map text{fill:var(--ink)}
+#main .inference-map .stage-label{fill:var(--gold-text)}
+#main .inference-map .panel{fill:var(--calm);stroke:var(--line)}
+#main .inference-map .token{fill:var(--paper);stroke:var(--wire)}
+#main .inference-map :is(.teacher-op,.embed){fill:var(--blue-card)}
+#main .inference-map :is(.low,.fusion){fill:var(--green-card)}
+#main .inference-map :is(.mid,.draft-op){fill:var(--gold-card)}
+#main .inference-map :is(.draft-op,.fusion){stroke:var(--wire)}
+#main .inference-map .high{fill:var(--red-card)}
+#main .inference-map .own{fill:var(--purple-card)}
+#main .inference-map .wire{stroke:var(--wire)}
+#main .inference-map marker path{fill:var(--wire)}
+#main .e3-matrix .selected-row td{box-shadow:inset 0 1px var(--context),inset 0 -1px var(--context)}
+#main .df-map{--df-stage-fill:var(--calm);--df-op-fill:var(--paper);--df-line:var(--wire);--df-context:var(--context);--df-context-fill:var(--blue-card);--df-mask:var(--green-card);--df-anchor:var(--gold-card)}
+#main .d2-original{
+  --surface:var(--paper);--fig-text:var(--ink);--fig-muted:var(--reading-text);--fig-faint:var(--wire);--fig-arrow:var(--wire);
+  --fig-stroke:var(--wire);--fig-stroke-soft:var(--line);--fig-panel-fill:var(--calm);--fig-box-fill:var(--raised);--fig-candidate-fill:var(--paper);
+  --fig-amber-fill:var(--gold-card);--fig-amber-stroke:var(--gold-text);--fig-amber-text:var(--gold-text);
+  --fig-green-fill:var(--green-card);--fig-green-text:var(--green-text);--fig-green-stroke:var(--green-text);
+  --fig-mask-text:var(--green-text);--fig-mask-stroke:var(--green-text);--fig-mask-stripe:var(--green-card);
+  --fig-coral:var(--red-text);--fig-coral-soft:var(--red-card);--fig-coral-fill:var(--red-card);--fig-coral-text:var(--red-text);
+  --fig-reject:var(--red-text);--fig-reject-text:var(--red-text);--fig-reject-stroke:var(--red-text);background:var(--paper);border-color:var(--line)
+}
+#main .d2-grid{stroke:var(--line)}
+#main .d2-guide{stroke:var(--wire)}
+#main .d2-chart text{fill:var(--reading-text)}
+#main .d2-chart [data-series]:nth-of-type(1),#main .d2-series li:nth-child(1) i{--series-color:var(--gold-text)}
+#main .d2-chart [data-series]:nth-of-type(2),#main .d2-series li:nth-child(2) i{--series-color:var(--context)}
+#main .d2-chart [data-series]:nth-of-type(3),#main .d2-series li:nth-child(3) i{--series-color:var(--ink)}
+#main .d2-chart [data-series]:nth-of-type(4),#main .d2-series li:nth-child(4) i{--series-color:var(--green-text)}
+#main .d2-chart [data-series] polyline{stroke:var(--series-color)}
+#main .d2-chart [data-series] circle{fill:var(--series-color)}
+#main .d2-series li i{background:var(--series-color)}
+#main .d2-anchor{background:var(--gold-card);border-color:var(--gold-text)}
+#main .d2-accept{background:var(--green-card);border-color:var(--green-text)}
+#main .d2-mask{background:repeating-linear-gradient(45deg,var(--paper) 0 3px,var(--green-card) 3px 6px);border-color:var(--green-text)}
+#main .d2-legend .d2-edge{background:var(--green-text)}
+/* Figure captions and full-window scenes follow their container width. */
+#main :is(.d2-note,.ds-caption,.df-caption,.e3-caption,.lookup-caption,.batch-note,.scene-caption,.scene-footer,.webgl-readout),
+#main :is(.d2-note,.ds-caption,.df-caption,.e3-caption,.lookup-caption,.batch-note,.scene-caption) p{max-width:none}
+[data-design=paper] #main .lesson.is-expanded{
+  margin:0;inset:10px;overflow:auto;overscroll-behavior:contain;
+  box-shadow:0 0 0 100vmax #0009;
+}
+@media(max-width:680px){
+  [data-design=paper] #main .lesson.is-expanded{inset:0;border-radius:0}
+  [data-design=paper] #main .lesson.is-expanded .webgl-picture{min-height:42dvh}
+}
+
+/* The first page carries the book title above its chapter title. */
+#main .chapter-hero .book-title{
+  margin:0 auto 15px;
+  color:var(--muted);
+  font:500 clamp(1rem,1.3vw,1.2rem)/1.4 var(--sans);
+  letter-spacing:-.02em;
+}
+/* Centre the board itself, allowing for the taller flames above the board. */
+[data-design=paper] body .topbar{align-items:center}
+[data-design=paper] .topbar .wordmark{display:inline-flex;align-items:center;line-height:1.15}
+.topbar .wordmark img{translate:0 -4px}
+@media(min-width:901px){
+  [data-design=paper] body .topbar{padding-left:24px}
+  [data-design=paper] .topbar .menu-toggle{margin:0 2px 0 -4px}
+}
+@media(max-width:680px){.topbar .wordmark img{translate:0 -3px}}
+
+/* The 3D figure flows straight into its step controls. */
+#main .lesson :is(.webgl-picture,.scene-footer,.scene-caption,.scene-progress){border:0}
+#main .lesson .scene-footer .scene-count{
+  display:block;font:500 .875rem/1.35 var(--sans);letter-spacing:0;
+  color:var(--muted);text-transform:none;font-variant-numeric:tabular-nums
+}
+#main .lesson .scene-progress{
+  align-items:center;justify-content:center;flex-wrap:wrap;
+  padding:18px 16px 21px;gap:7px
+}
+#main .lesson .scene-progress button{
+  display:inline-grid;place-items:center;box-sizing:border-box;
+  width:32px;height:32px;min-width:0;flex:0 0 32px;
+  padding:0;border-radius:50%;font:500 .875rem/1 var(--sans);
+  font-variant-numeric:tabular-nums;text-align:center;letter-spacing:0
+}
+#main .lesson.is-expanded .scene-progress{padding-block:10px 14px}
+@media(max-width:680px){
+  #main .lesson .scene-progress{gap:5px;padding:14px 12px 17px}
+  #main .lesson .scene-progress button{width:30px;height:30px;flex-basis:30px}
+  #main .lesson .scene-footer .scene-count{font-size:.82rem}
+}
+
+/* Keep a four-sided frame visible while wide tables scroll inside it. */
+#main .table-frame{
+  overflow-x:auto;border:1px solid var(--line);border-radius:12px;
+  background:var(--paper);scrollbar-width:thin
+}
+#main .table-frame table{margin:0;width:100%;border:0;border-collapse:collapse}
+#main .table-frame thead{background:var(--calm)}
+#main .table-frame :is(th,td){border-color:var(--line)}
+#main .table-frame :is(th,td):first-child{padding-left:clamp(12px,1.5vw,20px)}
+#main .table-frame :is(th,td):last-child{padding-right:clamp(12px,1.5vw,20px)}
+#main .table-frame tbody:last-child tr:last-child > *{border-bottom:0}
+#main .mass-ledger thead th:first-child{text-align:left}
+#main .mass-ledger table :is(th,td){padding-block:13px}
+#main .ds-compare :is(th,td){vertical-align:top}
+#main .ds-compare tbody th{color:var(--ink);font-weight:600}
+#main .ds-compare :is(th,td):first-child{width:24%;overflow-wrap:anywhere}
+#main .df-table{border:1px solid var(--line);border-radius:9px;padding:5px}
+#main .e3-matrix{border:1px solid var(--line)}
+#main .branch-demo .next-prob{padding:14px 16px;border-radius:9px;gap:12px}
+#main .next-prob progress{display:block;margin:0}
+#main .next-prob output{font-variant-numeric:tabular-nums}
+#main .inference-map .feature-label{font-size:13px}
+@media(max-width:680px){
+  #main .lesson .scene-footer{grid-template-columns:1fr auto;row-gap:16px}
+  #main .lesson .scene-caption{grid-column:1/-1;grid-row:1}
+  #main .lesson .step-arrows{grid-row:2;grid-column:1;gap:8px}
+  #main .lesson .scene-play{grid-row:2;grid-column:2;justify-self:end;margin:0;padding:8px 14px}
+}
